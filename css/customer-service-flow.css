@@ -1,15 +1,20 @@
-.service-flow-group { margin: 10px 18px; padding: 14px 16px; border: 1px solid #dbe4ef; border-left: 5px solid var(--flow-color, #1558b0); border-radius: 10px; background: #fff; }
-.service-flow-group .service-flow-label { margin: 0; padding: 0; color: var(--flow-color, #1558b0); font-size: 15px; font-weight: 700; line-height: 1.4; }
-.service-flow-group .service-flow-prefix { color: #475569; font-size: 13px; font-weight: 600; margin-right: 4px; }
-.service-flow-overview-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 20px; }
-.service-flow-stage-field { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
-.service-flow-stage-field label { margin: 0; color: #475569; font-size: 13px; font-weight: 600; }
-.service-flow-stage-field select { width: 180px; height: 38px; padding: 6px 12px; border: 1px solid #cbd5e1; border-radius: 6px; background: #f8fafc; color: #0f172a; font-weight: 600; }
+.service-flow-group { margin: 8px 18px; padding: 9px 14px; border: 1px solid #dbe4ef; border-left: 5px solid var(--flow-color, #1558b0); border-radius: 10px; background: #fff; display: flex !important; align-items: center; justify-content: space-between; flex-wrap: nowrap; gap: 10px; }
+.service-flow-group.is-flow-hidden { display: none !important; }
+.service-flow-group .service-flow-label { margin: 0; padding: 0; color: var(--flow-color, #1558b0); font-size: 13.5px; font-weight: 700; line-height: 1.3; white-space: nowrap; }
+.service-flow-group .service-flow-prefix { color: #475569; font-size: 12px; font-weight: 600; margin-right: 4px; }
+.service-flow-overview-heading { display: flex; align-items: center; flex: 0 0 auto; min-width: 175px; }
+.service-flow-stage-field { display: flex; align-items: center; flex-wrap: nowrap; gap: 6px; flex: 0 0 auto; }
+.service-flow-stage-select-wrap { position: relative; display: inline-flex; align-items: center; }
+.service-flow-stage-icon { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); color: var(--flow-color, #2563eb); font-size: 13px; pointer-events: none; z-index: 1; }
+.service-flow-stage-field select { width: 172px; height: 32px; padding: 4px 8px 4px 26px; border: 1px solid #cbd5e1; border-radius: 6px; background: #f8fafc; color: #0f172a; font-size: 12px; font-weight: 600; box-sizing: border-box; }
 .service-flow-stage-field select:focus { outline: 2px solid var(--flow-color, #1558b0); outline-offset: 2px; }
 .service-flow-stage-field select:disabled { opacity: .65; cursor: wait; }
-.service-flow-group > .service-flow-dates { margin: 12px 0 0; padding: 0; border: 0; }
-.service-flow-group > .service-flow-dates .qms-milestones-row { padding: 0 !important; background: transparent !important; }
-.service-flow-dates select.flow-milestone { width: 180px; height: 32px; padding: 5px 10px; border: 1px solid #cbd5e1; border-radius: 6px; background: #f8fafc; color: #334155; }
+.service-flow-group > .service-flow-dates { margin: 0; padding: 0; border: 0; flex: 1 1 auto; min-width: 0; }
+.service-flow-group > .service-flow-dates .qms-milestones-row { padding: 0 !important; margin: 0 !important; border: 0 !important; background: transparent !important; flex-wrap: nowrap !important; justify-content: space-evenly !important; gap: 10px !important; }
+.service-flow-group .qms-milestone-field { gap: 6px !important; flex: 0 0 auto; }
+.service-flow-group .qms-milestone-field label { font-size: 12px !important; }
+.top_qms_page .service-flow-group input.lookslike-label { width: 100px !important; height: 32px !important; padding: 4px 8px !important; font-size: 12px !important; }
+.service-flow-dates select.flow-milestone { width: 140px; height: 32px; padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 6px; background: #f8fafc; color: #334155; font-size: 12px; font-weight: 600; box-sizing: border-box; }
 .service-flow-dates { margin: 0 0 10px; padding: 10px 0; border-bottom: 1px solid #e2e8f0; }
 .service-flow-dates .qms-milestones-row { border: 0; padding: 0; margin: 0; flex-wrap: wrap; gap: 16px; background: transparent; }
 .servicebox[data-flow-name]:not([data-flow-name=""]) .service_title { background: var(--flow-color, #1558b0) !important; }
@@ -31,19 +36,17 @@
 .customer-type-of-service-row .tos-row-inner { align-items: flex-start !important; }
 .customer-type-of-service-row .tos-label-col { min-height: 36px; gap: 8px; }
 .customer-type-of-service-row .tos-label-col .tos-count-pill { min-width: 22px !important; width: auto !important; height: 22px !important; padding: 0 6px !important; background: #e2e8f0 !important; color: #475569 !important; font-size: 11px !important; box-shadow: none !important; }
-.tos-add-panel { flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.tos-add-controls { display: flex; align-items: center; gap: 8px; flex: 0 1 400px; min-width: 260px; max-width: 100%; }
+.tos-add-panel { flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.tos-add-controls { display: flex; align-items: center; gap: 8px; flex: 0 0 230px; min-width: 190px; max-width: 100%; margin-left: auto; }
 .tos-add-panel .tos-add-select { flex: 1; min-width: 150px; width: 100%; height: 36px; padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; color: #334155; font-size: 13px; }
-.tos-add-button { flex-shrink: 0; height: 36px; padding: 6px 14px; border: 0; border-radius: 6px; background: #2563eb; color: #fff; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
-.tos-add-button:hover:not(:disabled) { background: #1d4ed8; }
-.tos-add-button:disabled { background: #e2e8f0; color: #64748b; cursor: not-allowed; }
-.tos-add-select:focus, .tos-add-button:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
-.tos-add-panel .tos-selected-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 1 1 180px !important; min-width: 0; margin-top: 0; }
+.tos-add-select:focus { outline: 2px solid #2563eb; outline-offset: 2px; }
+.tos-add-panel .tos-selected-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 1 1 180px !important; min-width: 0; min-height: 36px; margin-top: 0; }
 .tos-add-panel .tos-tag-chip { margin: 0 !important; padding: 3px 9px !important; border: 1px solid #e2e8f0 !important; border-radius: 5px !important; background: #fff !important; color: #475569 !important; font-size: 12px !important; font-weight: 500 !important; line-height: 1.5 !important; cursor: default !important; box-shadow: none !important; }
 .tos-add-panel .tos-tag-chip[data-flow-theme] { border-left: 4px solid var(--flow-color) !important; background: var(--flow-soft) !important; }
-@media (max-width: 600px) { .customer-type-of-service-row .tos-row-inner { flex-direction: column !important; align-items: stretch !important; gap: 10px !important; } .tos-add-controls { flex: 1 1 auto; min-width: 0; max-width: none; width: 100%; } .tos-add-panel .tos-selected-tags { flex: 1 1 100% !important; } }
-.service-flow-empty, .service-flow-legacy { padding: 12px 20px; color: #64748b; }
+@media (max-width: 600px) { .customer-type-of-service-row .tos-row-inner { flex-direction: column !important; align-items: stretch !important; gap: 10px !important; } .tos-add-controls { flex: 1 1 auto; min-width: 0; max-width: none; width: 100%; margin-left: 0; } .tos-add-panel .tos-selected-tags { flex: 1 1 100% !important; min-height: 0; } }
+.service-flow-empty { padding: 12px 20px; color: #64748b; }
 #tosMultiselectWrapper.flow-saving { pointer-events: none; opacity: .65; }
 .flow-milestone[aria-invalid="true"] { border-color: #dc3545 !important; background: #fff1f2 !important; }
-@media (max-width: 767px) { .service-flow-dates .qms-milestone-field { width: 100%; display: flex; justify-content: space-between; flex-wrap: wrap; } }
+@media (max-width: 1120px) { .service-flow-group { flex-wrap: wrap; gap: 10px 14px; } .service-flow-group > .service-flow-dates { flex: 1 1 100%; order: 3; } .service-flow-group > .service-flow-dates .qms-milestones-row { flex-wrap: wrap !important; justify-content: flex-start !important; gap: 10px 16px !important; } }
+@media (max-width: 767px) { .service-flow-dates .qms-milestone-field, .service-flow-stage-field { width: 100%; display: flex; justify-content: space-between; flex-wrap: wrap; } .service-flow-stage-select-wrap, .service-flow-stage-field select { width: 100%; } }
 @media (max-width: 600px) { .service-flow-group { margin: 10px 8px; padding: 12px; } }

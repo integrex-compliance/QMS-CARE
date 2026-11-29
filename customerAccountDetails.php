@@ -34,8 +34,8 @@
         #wrapper input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
         #wrapper input[type="number"]::-webkit-inner-spin-button,
         #wrapper input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-        .payment-firm-line { margin: 0 0 6px; padding: 4px 6px; background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 4px; color: #475569; font-size: 11.5px; overflow-wrap: anywhere; }
-        .payment-firm-line strong { color: #193048; }
+        .compact-invoicing-table { min-width: 480px; }
+        .invoice-firm-name { font-size: 11px; font-weight: 600; color: #334155; line-height: 1.35; overflow-wrap: anywhere; }
     </style>
     <?php
 
@@ -439,6 +439,13 @@
                                     </div>
 
                                     <div class="tos-add-panel" id="tosMultiselectWrapper">
+                                        <div class="tos-selected-tags" id="tosSelectedTags" aria-live="polite">
+                                            <?php if (empty($assignedServicesArray)) { ?>
+                                                <span class="tos-placeholder">No services added yet.</span>
+                                            <?php } else { foreach ($assignedServicesArray as $selSvc) { ?>
+                                                <span class="tos-tag-chip" data-service="<?php echo htmlspecialchars($selSvc, ENT_QUOTES, 'UTF-8'); ?>"><span><?php echo htmlspecialchars($selSvc, ENT_QUOTES, 'UTF-8'); ?></span></span>
+                                            <?php } } ?>
+                                        </div>
                                         <?php if (!$isReadOnlyServiceType) { ?>
                                         <div class="tos-add-controls">
                                             <select id="tosAddServiceSelect" class="tos-add-select" aria-label="Choose a service to add" aria-describedby="tosAddHint">
@@ -451,17 +458,9 @@
                                                     <option value="<?php echo htmlspecialchars($sName, ENT_QUOTES, 'UTF-8'); ?>" <?php echo $isSelected ? 'disabled' : ''; ?>><?php echo htmlspecialchars($sName, ENT_QUOTES, 'UTF-8'); ?></option>
                                                 <?php } ?>
                                             </select>
-                                            <button type="button" id="tosAddServiceButton" class="tos-add-button" disabled><i class="fa fa-plus" aria-hidden="true"></i> Add Service Type</button>
                                         </div>
-                                        <span id="tosAddHint" class="sr-only" aria-live="polite">Add one service at a time.</span>
+                                        <span id="tosAddHint" class="sr-only" aria-live="polite">Select a service to add it immediately.</span>
                                         <?php } ?>
-                                        <div class="tos-selected-tags" id="tosSelectedTags" aria-live="polite">
-                                            <?php if (empty($assignedServicesArray)) { ?>
-                                                <span class="tos-placeholder">No services added yet.</span>
-                                            <?php } else { foreach ($assignedServicesArray as $selSvc) { ?>
-                                                <span class="tos-tag-chip" data-service="<?php echo htmlspecialchars($selSvc, ENT_QUOTES, 'UTF-8'); ?>"><span><?php echo htmlspecialchars($selSvc, ENT_QUOTES, 'UTF-8'); ?></span></span>
-                                            <?php } } ?>
-                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -960,17 +959,10 @@
                             <!-- SECTION 1: PAYMENT SYSTEM (INVOICING, RECEIVED PAYMENT & NOTES) -->
                             <div class="compact-payment-block consulting-payment-block">
                                 <!-- Header bar matching Image 2 -->
-                                <div class="compact-table-header payment-system-header" style="background: #1e293b; color: #ffffff; padding: 4px 10px; border-radius: 4px; display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; cursor: pointer;" title="Toggle Payment System">
+                                <div class="compact-table-header payment-system-header" style="background: #1e293b; color: #ffffff; padding: 4px 10px; border-radius: 4px; display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; cursor: pointer;" title="Toggle Invoicing and Payment System">
                                     <div class="header-title" style="font-weight: 700; font-size: 11.5px; display: flex; align-items: center; gap: 6px; color: #ffffff;">
-                                        <i class="fa fa-credit-card" style="color: #60a5fa;"></i> PAYMENT SYSTEM
+                                        <i class="fa fa-credit-card" style="color: #60a5fa;"></i> INVOICING AND PAYMENT SYSTEM
                                         <i class="fa fa-chevron-up payment-system-collapse-indicator" style="font-size: 9px; opacity: 0.8; margin-left: 4px;"></i>
-                                    </div>
-                                    <div class="header-actions">
-                                        <?php if (!Utitlity::checkForUserConsultant()) { ?>
-                                            <button type="button" class="btn btn-xs addNewService" style="background: #2563eb; color: #ffffff; border: none; border-radius: 3px; font-size: 10.5px; font-weight: 600; padding: 2px 8px;" title="Add Service Header for Invoicing">
-                                                <i class="fa fa-plus-circle"></i> Add Service Header for Invoicing
-                                            </button>
-                                        <?php } ?>
                                     </div>
                                 </div>
 
@@ -1036,10 +1028,11 @@
                                                     <table class="table compact-invoicing-table" style="margin-bottom: 0; width: 100%; border-collapse: separate; border-spacing: 0 3px;">
                                                         <thead>
                                                             <tr style="font-size: 10px; color: #64748b; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;">
-                                                                <th style="padding: 2px 4px; border: none; width: 33%;">INVOICE NO.</th>
-                                                                <th style="padding: 2px 4px; border: none; width: 21%;">DATE</th>
-                                                                <th style="padding: 2px 4px; border: none; width: 23%; text-align: right;">TAXABLE AMT.</th>
-                                                                <th style="padding: 2px 4px; border: none; width: 23%; text-align: right;">GROSS AMOUNT</th>
+                                                                <th scope="col" style="padding: 2px 4px; border: none; width: 25%;">CONSULTING FIRM</th>
+                                                                <th scope="col" style="padding: 2px 4px; border: none; width: 25%;">INVOICE NO.</th>
+                                                                <th scope="col" style="padding: 2px 4px; border: none; width: 18%;">DATE</th>
+                                                                <th scope="col" style="padding: 2px 4px; border: none; width: 16%; text-align: right;">TAXABLE AMT.</th>
+                                                                <th scope="col" style="padding: 2px 4px; border: none; width: 16%; text-align: right;">GROSS AMOUNT</th>
                                                             </tr>
                                                         </thead>
                                                         <tbody>
@@ -1049,6 +1042,9 @@
                                                                     $invGross = (float)$sInv['total_amount'];
                                                                     ?>
                                                                     <tr class="inv-data-row" data-gross-amt="<?php echo $invGross; ?>">
+                                                                        <td style="padding: 2px 4px; border: none;">
+                                                                            <div class="invoice-firm-name"><?php echo htmlspecialchars(trim((string)($sInv['firm_name'] ?? '')) ?: 'Firm unavailable', ENT_QUOTES, 'UTF-8'); ?></div>
+                                                                        </td>
                                                                         <td style="padding: 2px 4px; border: none;">
                                                                             <span class="inv-pill" style="border: 1px solid #86efac; background: #f0fdf4; border-radius: 4px; padding: 1px 6px; display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; color: #166534;">
                                                                                 <span title="<?php echo htmlspecialchars($sInv['firm_abbrevation'] . '/' . $sInv['invoice_no']); ?>"><?php echo htmlspecialchars($sInv['firm_abbrevation'] . '/' . $sInv['invoice_no']); ?></span>
@@ -1082,7 +1078,7 @@
                                                                 <?php }
                                                             } else { ?>
                                                                 <tr class="inv-empty-row">
-                                                                    <td colspan="4" style="text-align: center; color: #94a3b8; font-size: 10.5px; padding: 8px 4px; font-style: italic; border: none;">
+                                                                    <td colspan="5" style="text-align: center; color: #94a3b8; font-size: 10.5px; padding: 8px 4px; font-style: italic; border: none;">
                                                                         No invoice issued yet. Click <strong style="color: #1d4ed8;">+ issue tax invoice</strong> to create one.
                                                                     </td>
                                                                 </tr>
@@ -1140,10 +1136,6 @@
                                                     </div>
                                                 </div>
 
-                                                <div class="payment-firm-line">
-                                                    <i class="fa fa-building-o" aria-hidden="true"></i> Consulting Firm:
-                                                    <strong class="payment-firm-name"><?php echo htmlspecialchars(trim($service1['consulting_firm'] ?? '') ?: 'Not selected', ENT_QUOTES, 'UTF-8'); ?></strong>
-                                                </div>
                                                 <!-- Payment Table -->
                                                 <div class="table-responsive" style="margin-bottom: 4px;">
                                                     <table class="table compact-payment-receipt-table service_details" id="consulting_table_<?php echo $serviceId; ?>" style="margin-bottom: 0; width: 100%; border-collapse: separate; border-spacing: 0 3px;">

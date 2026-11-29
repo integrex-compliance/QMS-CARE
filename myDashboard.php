@@ -3727,6 +3727,9 @@ error_reporting(E_ALL);
                         <button type="button" class="dash-tab-btn active" data-target="#pane-task-mgmt">
                             <i class="fa fa-tasks"></i> Task Management
                         </button>
+                        <button type="button" class="dash-tab-btn" data-target="#pane-my-project">
+                            <i class="fa fa-briefcase"></i> My project
+                        </button>
                         <button type="button" class="dash-tab-btn" data-target="#pane-guidelines">
                             <i class="fa fa-book"></i> Work Guidelines
                         </button>
@@ -4248,6 +4251,12 @@ error_reporting(E_ALL);
                         ?>
                     </div>
 
+                    <div class="dash-tab-pane" id="pane-my-project">
+                        <link rel="stylesheet" href="css/dashboard-projects.css?v=<?php echo filemtime(__DIR__ . '/css/dashboard-projects.css'); ?>">
+                        <?php include __DIR__ . '/include/dashboard_projects_component.php'; ?>
+                        <script src="js/dashboard-projects.js?v=<?php echo filemtime(__DIR__ . '/js/dashboard-projects.js'); ?>" defer></script>
+                    </div>
+
                     <!-- 4. Work Guidelines Tab Pane -->
                     <div class="dash-tab-pane" id="pane-guidelines">
                         <?php
@@ -4652,6 +4661,8 @@ $(document).ready(function() {
         $('.dash-tab-btn[data-target="#pane-profile"]').click();
     } else if (hash === '#guidelines' || hash === '#pane-guidelines' || hash === '#work-guidelines' || tabParam === 'guidelines' || tabParam === 'pane-guidelines') {
         $('.dash-tab-btn[data-target="#pane-guidelines"]').click();
+    } else if (hash === '#my-project' || tabParam === 'my-project' || tabParam === 'pane-my-project') {
+        $('.dash-tab-btn[data-target="#pane-my-project"]').click();
     } else if (hash === '#attendance' || hash === '#pane-attendance' || tabParam === 'attendance' || tabParam === 'pane-attendance') {
         $('.dash-tab-btn[data-target="#pane-attendance"]').click();
     } else if (hash === '#tasks' || hash === '#task-mgmt' || hash === '#pane-task-mgmt' || hash === '#task' || tabParam === 'tasks' || tabParam === 'task' || tabParam === 'task-mgmt' || tabParam === 'pane-task-mgmt') {

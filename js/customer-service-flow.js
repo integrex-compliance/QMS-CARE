@@ -21,7 +21,7 @@
         function updateGroupControls() {
             $root.find('.service-flow-group').each(function () {
                 var $group = $(this);
-                $group.toggle(saved.indexOf($group.attr('data-flow-name')) !== -1);
+                $group.toggleClass('is-flow-hidden', saved.indexOf($group.attr('data-flow-name')) === -1).css('display', '');
             });
         }
         function restoreSelection() {
@@ -43,13 +43,16 @@
             if (saved.indexOf($select.val()) !== -1) $select.val('');
             var available = $select.find('option').filter(function () { return this.value && !this.disabled; }).length;
             $select.prop('disabled', busy || !available);
-            $('#tosAddServiceButton').prop('disabled', busy || !$select.val() || !available);
-            $('#tosAddHint').text(busy ? 'Saving service...' : (!available ? 'All available services have been added.' : 'Add one service at a time.'));
+            $('#tosAddHint').text(busy ? 'Saving service...' : (!available ? 'All available services have been added.' : 'Select a service to add it immediately.'));
         }
-        $(document).on('change', '#tosAddServiceSelect', updateAddControls);
-        $(document).on('click', '#tosAddServiceButton', function () {
-            var name = $('#tosAddServiceSelect').val();
-            if (busy || !name || saved.indexOf(name) !== -1) return;
+        $(document).on('change', '#tosAddServiceSelect', function () {
+            var name = $(this).val();
+            if (!name) return;
+            if (busy || saved.indexOf(name) !== -1) {
+                $(this).val('');
+                updateAddControls();
+                return;
+            }
             window.saveCustomerServiceSelection(saved.concat([name]), false, name);
         });
         function request(data) {
@@ -68,7 +71,7 @@
                 var $fresh = $page.find('#customerServiceMilestones');
                 if (!$fresh.length) throw new Error('Page refresh failed');
                 // Keep existing editors intact, including any unsaved installment input.
-                $root.find('.service-flow-group').hide();
+                $root.find('.service-flow-group').addClass('is-flow-hidden');
                 $fresh.find('.service-flow-group').each(function () {
                     var $incoming = $(this), name = $incoming.attr('data-flow-name');
                     var $group = $root.find('.service-flow-group').filter(function () { return $(this).attr('data-flow-name') === name; });
@@ -79,7 +82,7 @@
                         refreshStageChoices($group.find('.flow-current-stage'), $incoming.find('.flow-current-stage'));
                         refreshStageChoices($group.find('select.flow-milestone'), $incoming.find('select.flow-milestone'));
                     }
-                    $root.append($group.show());
+                    $root.append($group.removeClass('is-flow-hidden').css('display', ''));
                 });
                 updateGroupControls();
                 $root.find('.service-flow-empty').toggle(!saved.length);
@@ -113,6 +116,7 @@
                     if (!initial) notify((addName || 'Service') + ' added successfully.', 'success');
                 }).fail(function () { notify('Saved, but sections could not refresh. Reload this page to view them.', 'error'); }).always(unlock);
             }).fail(function (xhr) {
+                $('#tosAddServiceSelect').val('');
                 restoreSelection();
                 notify((xhr.responseJSON || {}).error || 'Save failed. Your previous selection has been restored.', 'error');
                 unlock();
