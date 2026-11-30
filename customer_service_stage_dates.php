@@ -1,6 +1,6 @@
 <div class="service-flow-dates" data-flow-id="<?php echo (int)$stageFlow['id']; ?>">
     <div class="qms-milestones-row">
-    <?php foreach (['certification_date' => 'CA/RC Date', 'next_service_date' => 'Next Service Date', 'next_service_type' => 'Next Service Stage'] as $column => $label) {
+    <?php foreach (['certification_date' => 'CA/RC Date', 'next_service_date' => 'Next Service due', 'next_service_type' => 'due date'] as $column => $label) {
         $value = $stageFlow[$column];
         if ($column !== 'next_service_type') $value = $value ? date('d.m.Y', strtotime($value)) : '';
         $inputId = ($dateInputPrefix ?? '') . 'flow-' . (int)$stageFlow['id'] . '-' . $column;

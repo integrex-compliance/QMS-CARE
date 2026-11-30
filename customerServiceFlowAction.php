@@ -29,8 +29,11 @@ try {
         $selected = syncCustomerServiceFlow($db, $cid, $selected);
         flowReply(200, ['status' => 'success', 'selected' => $selected]);
     }
-    if (($_POST['action'] ?? '') === 'stage') {
+    if (in_array($_POST['action'] ?? '', ['stage', 'add_stage'], true)) {
         flowReply(200, saveCustomerServiceStage($db, $cid, $_POST['id'] ?? '', $_POST['stage'] ?? ''));
+    }
+    if (($_POST['action'] ?? '') === 'update_stage') {
+        flowReply(200, updateCustomerServiceStage($db, $cid, $_POST['id'] ?? '', $_POST['stage'] ?? ''));
     }
     if (($_POST['action'] ?? '') !== 'dates') throw new InvalidArgumentException('Unknown action.');
     $column = $_POST['column'] ?? '';

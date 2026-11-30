@@ -23,6 +23,10 @@
                 var $group = $(this);
                 $group.toggleClass('is-flow-hidden', saved.indexOf($group.attr('data-flow-name')) === -1).css('display', '');
             });
+            $root.find('.service-flow-section').each(function () {
+                var $section = $(this);
+                $section.toggleClass('is-flow-hidden', saved.indexOf($section.attr('data-flow-name')) === -1).css('display', '');
+            });
         }
         function restoreSelection() {
             var $tags = $('#tosSelectedTags').empty();
@@ -64,6 +68,15 @@
             if (!$existing.length || !$incoming.length) return;
             $existing.empty().append($incoming.children().clone()).prop('disabled', $incoming.prop('disabled'));
             $existing.attr('data-id', $incoming.attr('data-id'));
+            $existing.attr('data-current-stage', $incoming.attr('data-current-stage') || '');
+        }
+        function updateCardStage($card, stage) {
+            $card.attr('data-flow-stage', stage);
+            $card.find('.serviceStatus, .inv-service-badge, .payment-service-stage').text(stage);
+            $card.find('.service-type').val(stage);
+            $card.find('.flow-current-stage').attr('data-current-stage', stage).val(stage);
+            $card.find('[data-servicename]').attr('data-servicename', stage).data('servicename', stage);
+            $card.find('.flow-delete-service').attr('aria-label', 'Delete ' + $card.attr('data-flow-name') + ' ' + stage);
         }
         function refreshSections() {
             return $.get('customerAccountDetails.php', {customerid: $root.attr('data-customer')}).then(function (html) {
@@ -71,32 +84,48 @@
                 var $fresh = $page.find('#customerServiceMilestones');
                 if (!$fresh.length) throw new Error('Page refresh failed');
                 // Keep existing editors intact, including any unsaved installment input.
-                $root.find('.service-flow-group').addClass('is-flow-hidden');
-                $fresh.find('.service-flow-group').each(function () {
-                    var $incoming = $(this), name = $incoming.attr('data-flow-name');
-                    var $group = $root.find('.service-flow-group').filter(function () { return $(this).attr('data-flow-name') === name; });
-                    if (!$group.length) $group = $incoming;
-                    else {
-                        var $dates = $group.find('.service-flow-dates'), $newDates = $incoming.find('.service-flow-dates');
-                        if ($dates.attr('data-flow-id') !== $newDates.attr('data-flow-id')) $dates.replaceWith($newDates);
-                        refreshStageChoices($group.find('.flow-current-stage'), $incoming.find('.flow-current-stage'));
-                        refreshStageChoices($group.find('select.flow-milestone'), $incoming.find('select.flow-milestone'));
+                $root.find('.service-flow-section, .service-flow-group').addClass('is-flow-hidden');
+                $fresh.find('.service-flow-section').each(function () {
+                    var $incomingSection = $(this), name = $incomingSection.attr('data-flow-name');
+                    if (!name) return;
+                    var $section = $root.find('.service-flow-section').filter(function () { return $(this).attr('data-flow-name') === name; });
+                    if (!$section.length) {
+                        $section = $('<div class="service-flow-section">').attr('data-flow-name', name);
                     }
-                    $root.append($group.removeClass('is-flow-hidden').css('display', ''));
+                    $incomingSection.find('.service-flow-group').each(function () {
+                        var $incoming = $(this);
+                        var $group = $section.find('.service-flow-group').filter(function () { return $(this).attr('data-flow-name') === name; });
+                        if (!$group.length) $group = $incoming;
+                        else {
+                            var $dates = $group.find('.service-flow-dates'), $newDates = $incoming.find('.service-flow-dates');
+                            if ($dates.attr('data-flow-id') !== $newDates.attr('data-flow-id')) $dates.replaceWith($newDates);
+                            refreshStageChoices($group.find('.flow-current-stage'), $incoming.find('.flow-current-stage'));
+                            refreshStageChoices($group.find('select.flow-milestone'), $incoming.find('select.flow-milestone'));
+                        }
+                        $section.prepend($group.removeClass('is-flow-hidden').css('display', ''));
+                    });
+                    $incomingSection.find('.servicebox[data-flow-name]').each(function () {
+                        var $incoming = $(this), id = $incoming.attr('data-service-id');
+                        var $existing = $root.find('.servicebox').filter(function () { return $(this).attr('data-service-id') === id; });
+                        if ($existing.length) {
+                            $existing.attr('data-flow-active', $incoming.attr('data-flow-active'));
+                            refreshStageChoices($existing.find('.flow-current-stage'), $incoming.find('.flow-current-stage'));
+                            updateCardStage($existing, $incoming.attr('data-flow-stage'));
+                            var $cert = $existing.find('.cert-given-group'), $newCert = $incoming.find('.cert-given-group');
+                            if (!$newCert.length) $cert.remove();
+                            else if (!$cert.length) $existing.find('.customer_id').before($newCert);
+                        }
+                        // Follow the server's original entry order within each service.
+                        $section.append($existing.length ? $existing : this);
+                    });
+                    if ($incomingSection.hasClass('is-flow-hidden')) $section.addClass('is-flow-hidden');
+                    else $section.removeClass('is-flow-hidden').css('display', '');
+                    $root.append($section);
                 });
                 updateGroupControls();
-                $root.find('.service-flow-empty').toggle(!saved.length);
-                $page.find('.servicebox[data-flow-name]').each(function () {
-                    var $incoming = $(this), name = $incoming.attr('data-flow-name'), id = $incoming.attr('data-service-id');
-                    if (!name) return;
-                    var $existing = $('.servicebox-bunch .servicebox').filter(function () { return $(this).attr('data-service-id') === id; });
-                    if ($existing.length) {
-                        $existing.attr('data-flow-active', $incoming.attr('data-flow-active'));
-                        refreshStageChoices($existing.find('.flow-current-stage'), $incoming.find('.flow-current-stage'));
-                    }
-                    // Server order groups all stages of each service, including newly added ones.
-                    $('.servicebox-bunch').append($existing.length ? $existing : this);
-                });
+                var $empty = $root.find('.service-flow-empty');
+                if (!$empty.length) $empty = $('<p class="service-flow-empty">Select a service to create its section and individual dates.</p>');
+                $root.append($empty.toggle(!saved.length));
                 decorate();
             });
         }
@@ -177,7 +206,8 @@
         });
         $(document).on('change', '.flow-current-stage', function () {
             var $select = $(this), currentStage = $select.attr('data-current-stage') || '';
-            if (!$select.val() || $select.val() === currentStage) return;
+            var action = $select.attr('data-stage-action') || 'add_stage', isUpdate = action === 'update_stage';
+            if (!$select.val() || (isUpdate && $select.val() === currentStage)) return;
             if (busy) { $select.val(currentStage); notify('Please wait for the current save to finish.', 'info'); return; }
             busy = true;
             updateAddControls();
@@ -187,17 +217,22 @@
                 $select.val(currentStage).prop('disabled', !hasStages || $root.attr('data-readonly') === '1').attr('aria-busy', 'false');
                 unlock();
             }
-            request({action: 'stage', id: $select.attr('data-id'), stage: $select.val()}).done(function (res) {
+            request({action: action, id: $select.attr('data-id'), stage: $select.val()}).done(function (res) {
                 if (!res || res.status !== 'success') {
-                    notify('Stage could not be added. Please retry.', 'error'); finishStage(); return;
+                    notify('Stage could not be saved. Please retry.', 'error'); finishStage(); return;
+                }
+                if (isUpdate) {
+                    currentStage = res.stage;
+                    updateCardStage($select.closest('.servicebox'), res.stage);
+                    decorate();
                 }
                 refreshSections().done(function () {
-                    notify($select.closest('[data-flow-name]').attr('data-flow-name') + ' — ' + res.stage + ' is ready. Existing stages retained.', 'success');
+                    notify(isUpdate ? 'Service stage updated to ' + res.stage + '.' : 'New ' + res.stage + ' service stage added.', 'success');
                 }).fail(function () {
                     notify('Stage saved, but sections could not refresh. Reload this page to view it.', 'error');
                 }).always(finishStage);
             }).fail(function (xhr) {
-                notify((xhr.responseJSON || {}).error || 'Stage could not be added. Please retry.', 'error');
+                notify((xhr.responseJSON || {}).error || 'Stage could not be saved. Please retry.', 'error');
                 finishStage();
             });
         });

@@ -31,6 +31,7 @@ expectMilestone($xpath->query('//section[@data-flow-name="ISO 9001"]//option[@va
 expectMilestone($xpath->query('//section[@data-flow-name="ZED"]//option[@value="CA"]')->length === 0, 'ZED dropdowns must not offer ISO stages');
 expectMilestone($xpath->query('//label[text()="Add Service Stage"]')->length === 2, 'Each type has one Add Service Stage control');
 expectMilestone($xpath->query('//select[@class="flow-current-stage"]')->length === 2, 'Stage addition remains available once per type');
+expectMilestone($xpath->query('//select[@data-stage-action="add_stage"]')->length === 2, 'Overview dropdowns must add new entries');
 expectMilestone($xpath->query('//input[@id="overview-flow-1-certification_date" and @value="28.11.2026"]')->length === 1, 'Existing dates are restored in the overview');
 $reordered = renderMilestones(array_reverse($flows));
 expectMilestone($reordered->query('//section[@data-flow-name="ISO 9001"]//select[@class="flow-current-stage" and @data-id="1"]')->length === 1, 'Overview keeps its date record when stage display order changes');

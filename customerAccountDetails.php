@@ -34,7 +34,7 @@
         #wrapper input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
         #wrapper input[type="number"]::-webkit-inner-spin-button,
         #wrapper input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-        .compact-invoicing-table { min-width: 480px; }
+        .compact-invoicing-table { width: 100%; min-width: 0; }
         .invoice-firm-name { font-size: 11px; font-weight: 600; color: #334155; line-height: 1.35; overflow-wrap: anywhere; }
     </style>
     <?php
@@ -434,7 +434,7 @@
                                 <div class="tos-row-inner">
                                     <div class="tos-label-col">
                                         <span class="tos-label-icon"><i class="fa fa-tags"></i></span>
-                                        <span>Type of Service</span>
+                                        <span>Type of Service/es</span>
                                         <span class="tos-count-pill customer-selected-services-count" title="Added services"><?php echo count($assignedServicesArray); ?></span>
                                     </div>
 
@@ -449,7 +449,7 @@
                                         <?php if (!$isReadOnlyServiceType) { ?>
                                         <div class="tos-add-controls">
                                             <select id="tosAddServiceSelect" class="tos-add-select" aria-label="Choose a service to add" aria-describedby="tosAddHint">
-                                                <option value="">Select service...</option>
+                                                <option value="">add new service type</option>
                                                 <?php foreach ($allMasterServiceTypes ?? [] as $mst) {
                                                     $sName = trim($mst['service']);
                                                     if ($sName === '') continue;
@@ -493,10 +493,7 @@
                             ?>
                             <?php
                             if (stripos($customer['company_name'], "consl. ") === FALSE) {
-                                if (!Utitlity::checkForUserConsultant()) {
-                                    ?>
-                                    <?php include './customer_service_milestones.php'; ?>
-                                <?php } ?>
+                                ?>
                             </div>
                         </div>
                     </div>
@@ -506,7 +503,16 @@
                 ?>
             </div>
         </div>
-        <div class="servicebox-bunch">
+        <?php
+        $showServiceMilestones = (stripos($customer['company_name'] ?? '', "consl. ") === FALSE && !Utitlity::checkForUserConsultant());
+        $milestoneGroups = [];
+        if ($showServiceMilestones) {
+            foreach ($customerFlows as $flow) {
+                if ($flow['active']) $milestoneGroups[$flow['service_name']][] = $flow;
+            }
+        }
+        ?>
+        <div class="servicebox-bunch"<?php if ($showServiceMilestones) { ?> id="customerServiceMilestones" data-customer="<?php echo (int)$_GET['customerid']; ?>" data-csrf="<?php echo htmlspecialchars($_SESSION['service_flow_csrf'], ENT_QUOTES, 'UTF-8'); ?>" data-readonly="<?php echo $isReadOnlyServiceType ? '1' : '0'; ?>"<?php } ?>>
             <!-- iterate through here-->
             <?php
             if (Utitlity::checkForUserConsultant()) {
@@ -554,6 +560,9 @@
             $statement->execute();
             $svcCount = $statement->fetchAll();
             $totalSvcCount = count($svcCount);
+
+            $currentFlowSection = null;
+            $renderedMilestoneGroups = [];
 
             foreach ($services as $service1) {
                 $serviceIndex = $serviceNo;
@@ -692,6 +701,25 @@
                     $saveButton = "None";
 //                    continue;
                 }
+                $currentServiceFlowName = $flowByService[$serviceId]['service_name'] ?? '';
+                if ($showServiceMilestones && $currentServiceFlowName !== $currentFlowSection) {
+                    if ($currentFlowSection !== null) {
+                        echo '</div>';
+                    }
+                    if ($currentServiceFlowName !== '') {
+                        $currentFlowSection = $currentServiceFlowName;
+                        $hasActiveGroup = isset($milestoneGroups[$currentServiceFlowName]);
+                        echo '<div class="service-flow-section' . ($hasActiveGroup ? '' : ' is-flow-hidden') . '" data-flow-name="' . htmlspecialchars($currentServiceFlowName, ENT_QUOTES, 'UTF-8') . '">';
+                        if ($hasActiveGroup && !isset($renderedMilestoneGroups[$currentServiceFlowName])) {
+                            $serviceName = $currentServiceFlowName;
+                            $stageFlows = $milestoneGroups[$currentServiceFlowName];
+                            include __DIR__ . '/customer_service_group_header.php';
+                            $renderedMilestoneGroups[$currentServiceFlowName] = true;
+                        }
+                    } else {
+                        $currentFlowSection = null;
+                    }
+                }
                 ?>
                 <div class="servicebox" data-service-id="<?php echo (int)$serviceId; ?>" data-flow-name="<?php echo htmlspecialchars($flowByService[$serviceId]['service_name'] ?? '', ENT_QUOTES, 'UTF-8'); ?>" data-flow-stage="<?php echo htmlspecialchars($service1['service_type'] ?? '', ENT_QUOTES, 'UTF-8'); ?>" data-flow-active="<?php echo $flowByService[$serviceId]['active'] ?? 1; ?>" style="display:<?php echo $saveButton ?> <?php //echo $srvcDisplay       ?>">
                     <div class="row" id="service-row<?php echo $serviceId; ?>" class="service-row"> 
@@ -734,7 +762,7 @@
                                 ?>
                                 <div class="col-xs-3 form-group float-label-control">
                                     <label for="service-flow-stage-<?php echo (int)$serviceId; ?>">Service Stage</label>
-                                    <select class="flow-current-stage" id="service-flow-stage-<?php echo (int)$serviceId; ?>" data-id="<?php echo (int)$flowByService[$serviceId]['id']; ?>" data-current-stage="<?php echo htmlspecialchars($currentStage, ENT_QUOTES, 'UTF-8'); ?>" title="Select another stage to add it separately. Existing stages are retained." <?php echo ($isReadOnlyServiceType || !$allowedCardStages) ? 'disabled' : ''; ?>>
+                                    <select class="flow-current-stage" data-stage-action="update_stage" id="service-flow-stage-<?php echo (int)$serviceId; ?>" data-id="<?php echo (int)$flowByService[$serviceId]['id']; ?>" data-current-stage="<?php echo htmlspecialchars($currentStage, ENT_QUOTES, 'UTF-8'); ?>" title="Change the stage of this service entry." <?php echo ($isReadOnlyServiceType || !$allowedCardStages) ? 'disabled' : ''; ?>>
                                         <option value="<?php echo htmlspecialchars($currentStage, ENT_QUOTES, 'UTF-8'); ?>" selected <?php echo in_array($currentStage, $allowedCardStages, true) ? '' : 'disabled'; ?>><?php echo htmlspecialchars($currentStage ?: 'Select Service Stage', ENT_QUOTES, 'UTF-8'); ?></option>
                                         <?php foreach ($allowedCardStages as $stg) { if ($stg === $currentStage) continue; ?>
                                             <option value="<?php echo htmlspecialchars($stg, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($stg, ENT_QUOTES, 'UTF-8'); ?></option>
@@ -969,12 +997,12 @@
                                 <div class="payment-system-content-body">
                                     <!-- Green Outline Card Matching Image 2 -->
                                     <div class="service-payment-system-card <?php echo $isMatched ? 'is-matched' : ($paymentExcess > 0 ? 'is-excess' : ($targetAmount > 0 ? 'has-due' : '')); ?>" id="service-payment-system-<?php echo $serviceId; ?>" style="background: #ffffff; border: 1.5px solid <?php echo $isMatched ? '#22c55e' : ($paymentExcess > 0 ? '#f59e0b' : '#cbd5e1'); ?>; border-radius: 6px; padding: 6px 8px; margin-bottom: 6px; box-shadow: 0 1px 3px rgba(0,0,0,0.03); width: 100%;">
-                                        <div class="row payment-columns-flex" style="margin: 0; display: flex; flex-wrap: nowrap; gap: 10px; align-items: stretch; width: 100%;">
+                                        <div class="row payment-columns-flex" style="margin: 0; display: flex; flex-wrap: nowrap; gap: 8px; align-items: stretch; width: 100%;">
 
                                             <!-- ==============================================
-                                                 LEFT COLUMN: INVOICING (~39%)
+                                                 LEFT COLUMN: INVOICING (~37%)
                                                  ============================================== -->
-                                            <div class="invoicing-column" style="flex: 0 0 34%; max-width: 34%; min-width: 310px; border-right: 1px solid #e2e8f0; padding-right: 10px;">
+                                            <div class="invoicing-column" style="flex: 0 0 37%; max-width: 37%; min-width: 0; border-right: 1px solid #e2e8f0; padding-right: 8px;">
                                                 <!-- Invoicing Header Row -->
                                                 <div class="invoicing-header-row" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
                                                     <div style="display: flex; align-items: center; gap: 6px;">
@@ -1027,12 +1055,12 @@
                                                 <div class="table-responsive" style="margin-bottom: 4px;">
                                                     <table class="table compact-invoicing-table" style="margin-bottom: 0; width: 100%; border-collapse: separate; border-spacing: 0 3px;">
                                                         <thead>
-                                                            <tr style="font-size: 10px; color: #64748b; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;">
-                                                                <th scope="col" style="padding: 2px 4px; border: none; width: 25%;">CONSULTING FIRM</th>
-                                                                <th scope="col" style="padding: 2px 4px; border: none; width: 25%;">INVOICE NO.</th>
-                                                                <th scope="col" style="padding: 2px 4px; border: none; width: 18%;">DATE</th>
-                                                                <th scope="col" style="padding: 2px 4px; border: none; width: 16%; text-align: right;">TAXABLE AMT.</th>
-                                                                <th scope="col" style="padding: 2px 4px; border: none; width: 16%; text-align: right;">GROSS AMOUNT</th>
+                                                            <tr style="font-size: 9.5px; color: #64748b; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase;">
+                                                                <th scope="col" style="padding: 2px 3px; border: none; width: 24%;">CONSULTING FIRM</th>
+                                                                <th scope="col" style="padding: 2px 3px; border: none; width: 24%;">INVOICE NO.</th>
+                                                                <th scope="col" style="padding: 2px 3px; border: none; width: 18%;">DATE</th>
+                                                                <th scope="col" style="padding: 2px 3px; border: none; width: 17%; text-align: right;">TAXABLE AMT.</th>
+                                                                <th scope="col" style="padding: 2px 3px; border: none; width: 17%; text-align: right;">GROSS AMT.</th>
                                                             </tr>
                                                         </thead>
                                                         <tbody>
@@ -1097,14 +1125,14 @@
                                             </div>
 
                                             <!-- ==============================================
-                                                 MIDDLE/RIGHT COLUMN: RECEIVED PAYMENT (~45%)
+                                                 MIDDLE/RIGHT COLUMN: RECEIVED PAYMENT (~51%)
                                                  ============================================== -->
-                                            <div class="payment-column" style="flex: 1 1 auto; min-width: 480px; border-right: 1px solid #e2e8f0; padding-right: 10px; padding-left: 2px;">
+                                            <div class="payment-column" style="flex: 1 1 0; min-width: 0; border-right: 1px solid #e2e8f0; padding-right: 8px; padding-left: 0;">
                                                 <!-- Payment Header Row -->
                                                 <div class="payment-header-row" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
                                                     <div style="display: flex; align-items: center; gap: 4px;">
                                                         <span style="font-size: 11.5px; font-weight: 700; color: #1e293b; letter-spacing: 0.03em;">
-                                                            RECEIVED PAYMENT (<?php echo $serviceIndex; ?>. <?php echo htmlspecialchars($service1['service_type'] ?: 'SVC'); ?>)
+                                                            RECEIVED PAYMENT (<?php echo $serviceIndex; ?>. <span class="payment-service-stage"><?php echo htmlspecialchars($service1['service_type'] ?: 'SVC'); ?></span>)
                                                         </span>
                                                         <span class="payment-match-indicator-header">
                                                             <?php if ($isMatched) { ?>
@@ -1138,14 +1166,15 @@
 
                                                 <!-- Payment Table -->
                                                 <div class="table-responsive" style="margin-bottom: 4px;">
-                                                    <table class="table compact-payment-receipt-table service_details" id="consulting_table_<?php echo $serviceId; ?>" style="margin-bottom: 0; width: 100%; border-collapse: separate; border-spacing: 0 3px;">
+                                                    <table class="table compact-payment-receipt-table service_details" id="consulting_table_<?php echo $serviceId; ?>" style="margin-bottom: 0; width: 100%; min-width: 0; border-collapse: separate; border-spacing: 0 3px;">
                                                         <thead>
-                                                            <tr style="font-size: 10px; color: #64748b; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;">
-                                                                <th style="padding: 2px 4px; border: none; width: 24%;">AMOUNT RECEIVED</th>
-                                                                <th style="padding: 2px 4px; border: none; width: 18%;">TDS DEDUCTED</th>
-                                                                <th style="padding: 2px 4px; border: none; width: 22%;">RECEIVED DATE</th>
-                                                                <th style="padding: 2px 4px; border: none; width: 31%;">INSTRUMENT</th>
-                                                                <th style="padding: 2px 4px; border: none; width: 5%; text-align: center;"><i class="fa fa-trash-o" style="color: #94a3b8;"></i></th>
+                                                            <tr style="font-size: 9.5px; color: #64748b; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase;">
+                                                                <th style="padding: 2px 3px; border: none; width: 19%;">AMOUNT RECEIVED</th>
+                                                                <th style="padding: 2px 3px; border: none; width: 14%;">TDS DEDUCTED</th>
+                                                                <th style="padding: 2px 3px; border: none; width: 19%;">RECEIVED DATE</th>
+                                                                <th style="padding: 2px 3px; border: none; width: 22%;">INSTRUMENT</th>
+                                                                <th style="padding: 2px 3px; border: none; width: 21%;">BANK A/C</th>
+                                                                <th style="padding: 2px 3px; border: none; width: 5%; text-align: center;"><i class="fa fa-trash-o" style="color: #94a3b8;"></i></th>
                                                             </tr>
                                                         </thead>
                                                         <tbody id="consulting_tbody_<?php echo $serviceId; ?>">
@@ -1216,6 +1245,11 @@
                                                                                 <input type="text" data-row-id="<?php echo $serviceId; ?>" class="consultingChequeDetails form-control" id="consultingChequeDetails" name="consultingChequeDetails" value="<?php if (isset($consult['consulting_chque_details'])) echo htmlspecialchars($consult['consulting_chque_details']); ?>" placeholder="NEFT / Cheque" <?php echo $fieldAccess ?> style="height: 23px; font-size: 11px; border: 1px solid #cbd5e1; border-radius: 4px; padding: 1px 6px;" />
                                                                             </div>
                                                                         </td>
+                                                                        <td style="padding: 2px 4px; border: none;">
+                                                                            <div class="table-edit-control">
+                                                                                <input type="text" data-row-id="<?php echo $serviceId; ?>" class="consultingBankAcccountNo form-control" name="consultingBankAcccountNo" value="<?php if (isset($consult['bank_ac'])) echo htmlspecialchars($consult['bank_ac']); ?>" placeholder="Bank / A/c" aria-label="Bank account" <?php echo $fieldAccess ?> style="height: 23px; font-size: 11px; border: 1px solid #cbd5e1; border-radius: 4px; padding: 1px 6px;" />
+                                                                            </div>
+                                                                        </td>
                                                                         <td style="padding: 2px 4px; border: none; text-align: center; vertical-align: middle;">
                                                                             <?php if (Utitlity::checkForUserAdmin() || Utitlity::checkForUserMarketing() || Utitlity::checkForMainAdmin()) { ?>
                                                                                 <input type="checkbox" class="consultingDelete" data-row-id="<?php echo $serviceId; ?>" value="<?php if (isset($consult['consulting_id'])) echo $consult['consulting_id']; ?>" style="display:none;"/>
@@ -1224,7 +1258,6 @@
                                                                         </td>
                                                                         <input type="hidden" data-row-id="<?php echo $serviceId; ?>" class="consultingContractDetails" name="consultingContractDetails" value="<?php echo htmlspecialchars($cLabel ?: 'Payment'); ?>" />
                                                                         <input type="hidden" data-row-id="<?php echo $serviceId; ?>" class="consultingAmountDecided" name="consultingAmountDecided" value="<?php echo $cDec; ?>" />
-                                                                        <input type="hidden" data-row-id="<?php echo $serviceId; ?>" class="consultingBankAcccountNo" name="consultingBankAcccountNo" value="<?php if (isset($consult['bank_ac'])) echo htmlspecialchars($consult['bank_ac']); ?>" />
                                                                         <input type="hidden" data-row-id="<?php echo $serviceId; ?>" class="consultingBalance" name="consultingBalance" value="0" />
                                                                         <input type="hidden" data-row-id="<?php echo $serviceId; ?>" class="consultingShortSettle" name="consultingShortSettle" value="<?php echo $cShort; ?>" />
                                                                         <input type="hidden" data-row-id="<?php echo $serviceId; ?>" class="consultingBadDebt" name="consultingBadDebt" value="<?php echo $cBad; ?>" />
@@ -1253,6 +1286,11 @@
                                                                             <input type="text" data-row-id="<?php echo $serviceId; ?>" class="consultingChequeDetails form-control" name="consultingChequeDetails" value="" placeholder="NEFT / Cheque" <?php echo $fieldAccess ?> style="height: 23px; font-size: 11px; border: 1px solid #cbd5e1; border-radius: 4px; padding: 1px 6px;" />
                                                                         </div>
                                                                     </td>
+                                                                    <td style="padding: 2px 4px; border: none;">
+                                                                        <div class="table-edit-control">
+                                                                            <input type="text" data-row-id="<?php echo $serviceId; ?>" class="consultingBankAcccountNo form-control" name="consultingBankAcccountNo" value="" placeholder="Bank / A/c" aria-label="Bank account" <?php echo $fieldAccess ?> style="height: 23px; font-size: 11px; border: 1px solid #cbd5e1; border-radius: 4px; padding: 1px 6px;" />
+                                                                        </div>
+                                                                    </td>
                                                                     <td style="padding: 2px 4px; border: none; text-align: center; vertical-align: middle;">
                                                                         <?php if (Utitlity::checkForUserAdmin() || Utitlity::checkForUserMarketing() || Utitlity::checkForMainAdmin()) { ?>
                                                                             <a href="javascript:void(0)" class="consultingRowDelete" title="Delete Row" style="color: #ef4444; font-size: 11px;"><i class="fa fa-trash-o" aria-hidden="true"></i></a>
@@ -1260,7 +1298,6 @@
                                                                     </td>
                                                                     <input type="hidden" data-row-id="<?php echo $serviceId; ?>" class="consultingContractDetails" name="consultingContractDetails" value="Payment" />
                                                                     <input type="hidden" data-row-id="<?php echo $serviceId; ?>" class="consultingAmountDecided" name="consultingAmountDecided" value="0" />
-                                                                    <input type="hidden" data-row-id="<?php echo $serviceId; ?>" class="consultingBankAcccountNo" name="consultingBankAcccountNo" value="" />
                                                                     <input type="hidden" data-row-id="<?php echo $serviceId; ?>" class="consultingBalance" name="consultingBalance" value="0" />
                                                                     <input type="hidden" data-row-id="<?php echo $serviceId; ?>" class="consultingShortSettle" name="consultingShortSettle" value="0" />
                                                                     <input type="hidden" data-row-id="<?php echo $serviceId; ?>" class="consultingBadDebt" name="consultingBadDebt" value="0" />
@@ -1308,14 +1345,14 @@
                                             </div>
 
                                             <!-- ==============================================
-                                                 FAR RIGHT COLUMN: NOTES (IF ANY) (~15%)
+                                                 FAR RIGHT COLUMN: NOTES (IF ANY) (~12%)
                                                  ============================================== -->
-                                            <div class="notes-column" style="flex: 0 0 18%; max-width: 18%; min-width: 170px; display: flex; flex-direction: column;">
-                                                <div class="notes-header-row" style="font-size: 11px; font-weight: 700; color: #475569; margin-bottom: 4px; display: flex; align-items: center; gap: 4px;">
+                                            <div class="notes-column" style="flex: 0 0 12%; max-width: 12%; min-width: 115px; display: flex; flex-direction: column;">
+                                                <div class="notes-header-row" style="font-size: 10.5px; font-weight: 700; color: #475569; margin-bottom: 4px; display: flex; align-items: center; gap: 4px; white-space: nowrap;">
                                                     <i class="fa fa-commenting-o" style="color: #64748b;"></i>
                                                     <span>NOTES (IF ANY)...</span>
                                                 </div>
-                                                <textarea class="form-control serviceNotesText" data-service-id="<?php echo $serviceId; ?>" placeholder="Notes (if any)..." style="width: 100%; flex: 1; min-height: 68px; font-size: 11px; resize: vertical; border: 1px solid #cbd5e1; border-radius: 4px; padding: 3px 6px; background: #ffffff; line-height: 1.3; color: #1e293b;"><?php echo htmlspecialchars(isset($service1['service_notes']) ? $service1['service_notes'] : ''); ?></textarea>
+                                                <textarea class="form-control serviceNotesText" data-service-id="<?php echo $serviceId; ?>" placeholder="Notes (if any)..." style="width: 100%; flex: 1; min-height: 54px; font-size: 11px; resize: vertical; border: 1px solid #cbd5e1; border-radius: 4px; padding: 3px 6px; background: #ffffff; line-height: 1.3; color: #1e293b;"><?php echo htmlspecialchars(isset($service1['service_notes']) ? $service1['service_notes'] : ''); ?></textarea>
                                             </div>
 
                                         </div>
@@ -1519,6 +1556,20 @@
                     </div>
                 </div>
             </div>
+        <?php } ?>
+        <?php
+        if ($showServiceMilestones) {
+            if ($currentFlowSection !== null) {
+                echo '</div>';
+            }
+            foreach ($milestoneGroups as $serviceName => $stageFlows) {
+                if (isset($renderedMilestoneGroups[$serviceName])) continue;
+                echo '<div class="service-flow-section" data-flow-name="' . htmlspecialchars($serviceName, ENT_QUOTES, 'UTF-8') . '">';
+                include __DIR__ . '/customer_service_group_header.php';
+                echo '</div>';
+            }
+            ?>
+            <p class="service-flow-empty"<?php echo $milestoneGroups ? ' style="display:none"' : ''; ?>>Select a service to create its section and individual dates.</p>
         <?php } ?>
     </div>
 </div>
@@ -2205,7 +2256,8 @@ body, #page-content-wrapper {
     color: #0284c7 !important;
     font-size: 12px !important;
 }
-.top_qms_page input.lookslike-label {
+.top_qms_page input.lookslike-label,
+.service-flow-group input.lookslike-label {
     background: #f8fafc !important;
     border: 1px solid #cbd5e1 !important;
     border-radius: 6px !important;
@@ -2218,7 +2270,8 @@ body, #page-content-wrapper {
     box-shadow: none !important;
     transition: all 0.15s ease !important;
 }
-.top_qms_page input.lookslike-label:focus {
+.top_qms_page input.lookslike-label:focus,
+.service-flow-group input.lookslike-label:focus {
     background: #ffffff !important;
     border-color: #2563eb !important;
     box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
@@ -3060,6 +3113,54 @@ table.compact-payment-table.service_details tbody td {
 .service-payment-system-card {
     border: 1.5px solid #cbd5e1 !important;
     transition: border-color 0.2s ease, box-shadow 0.2s ease !important;
+}
+.service-payment-system-card .table-responsive {
+    border: none !important;
+    margin-bottom: 4px !important;
+    overflow-x: visible !important;
+}
+.service-payment-system-card .compact-invoicing-table th,
+.service-payment-system-card .compact-payment-receipt-table th {
+    font-size: 9.5px !important;
+    line-height: 1.15 !important;
+    padding: 2px 3px !important;
+    white-space: normal !important;
+}
+.service-payment-system-card .compact-invoicing-table td,
+.service-payment-system-card .compact-payment-receipt-table td {
+    padding: 2px 3px !important;
+}
+.service-payment-system-card .compact-payment-receipt-table input.form-control {
+    padding: 1px 4px !important;
+    font-size: 10.5px !important;
+}
+.service-payment-system-card .payment-footer-chips-row {
+    gap: 4px !important;
+    font-size: 9.5px !important;
+}
+.service-payment-system-card .payment-footer-chips-row .chip-item {
+    padding: 1px 5px !important;
+    white-space: nowrap !important;
+}
+.service-payment-system-card .payment-footer-chips-row .chip-matched-status .badge {
+    font-size: 9.5px !important;
+    padding: 2px 6px !important;
+}
+@media (max-width: 1024px) {
+    .service-payment-system-card .payment-columns-flex {
+        flex-wrap: wrap !important;
+    }
+    .service-payment-system-card .invoicing-column,
+    .service-payment-system-card .payment-column,
+    .service-payment-system-card .notes-column {
+        flex: 1 1 100% !important;
+        max-width: 100% !important;
+        border-right: none !important;
+        padding-right: 0 !important;
+    }
+    .service-payment-system-card .table-responsive {
+        overflow-x: auto !important;
+    }
 }
 .service-payment-system-card.is-matched {
     border: 1.5px solid #22c55e !important;

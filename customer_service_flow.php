@@ -72,16 +72,17 @@ function assignLegacyCustomerServices(PDO $db, $customerId) {
     }
 }
 
-// Keep each named service together, with its stages in certification order.
+// Keep each named service together, preserving the original service entry order.
 function sortCustomerServiceFlows(array $flows) {
     $groups = [];
     foreach ($flows as $flow) $groups[$flow['service_name']][] = $flow;
     uasort($groups, function ($a, $b) { return min(array_column($a, 'id')) <=> min(array_column($b, 'id')); });
     $ordered = [];
-    $ranks = ['CA' => 0, 'SA-1' => 1, 'SA-2' => 2, 'RC' => 3];
     foreach ($groups as $group) {
-        usort($group, function ($a, $b) use ($ranks) {
-            return (($ranks[$a['current_stage'] ?? ''] ?? 4) <=> ($ranks[$b['current_stage'] ?? ''] ?? 4)) ?: ($a['id'] <=> $b['id']);
+        usort($group, function ($a, $b) {
+            // Flow IDs can be assigned later when legacy history is named.
+            // Stage names must not regroup repeated certification cycles.
+            return $a['service_id'] <=> $b['service_id'];
         });
         foreach ($group as $flow) $ordered[] = $flow;
     }
@@ -118,7 +119,13 @@ function customerServiceStages(PDO $db) {
     }
 }
 
-function saveCustomerServiceStage(PDO $db, $customerId, $flowId, $stage) {
+function updateCustomerServiceStage(PDO $db, $customerId, $flowId, $stage) {
+    return saveCustomerServiceStage($db, $customerId, $flowId, $stage, false);
+}
+
+// Add always creates a separate entry, including repeated stages/certification cycles.
+// Updating a card changes only the stage of its existing service ID.
+function saveCustomerServiceStage(PDO $db, $customerId, $flowId, $stage, $createNew = true) {
     if (!is_string($stage) || $stage === '') {
         throw new InvalidArgumentException('Select a valid service stage.');
     }
@@ -128,28 +135,25 @@ function saveCustomerServiceStage(PDO $db, $customerId, $flowId, $stage) {
         $stmt = $db->prepare('SELECT customer_id FROM customer_details WHERE customer_id = ? FOR UPDATE');
         $stmt->execute([$customerId]);
         if (!$stmt->fetchColumn()) throw new InvalidArgumentException('Customer not found.');
-        $stmt = $db->prepare('SELECT f.service_name FROM customer_service_flow f INNER JOIN services s ON s.service_id = f.service_id AND s.customer_id = f.customer_id WHERE f.id = ? AND f.customer_id = ? AND f.active = 1');
+        $stmt = $db->prepare("SELECT f.service_name, f.service_id FROM customer_service_flow f INNER JOIN services s ON s.service_id = f.service_id AND s.customer_id = f.customer_id WHERE f.id = ? AND f.customer_id = ? AND f.active = 1 AND COALESCE(s.is_delete, 'N') <> 'Y'");
         $stmt->execute([$flowId, $customerId]);
-        $name = $stmt->fetchColumn();
-        if (!$name) throw new InvalidArgumentException('Service not found. Refresh the page.');
+        $flow = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$flow) throw new InvalidArgumentException('Service not found. Refresh the page.');
+        $name = $flow['service_name'];
         $stmt = $db->prepare('SELECT id FROM service_type WHERE service = ? FOR UPDATE');
         $stmt->execute([$name]);
         if (!$stmt->fetchColumn() || !in_array($stage, allowedServiceTypeStages($db, $name), true)) {
             throw new InvalidArgumentException('This stage is not enabled for ' . $name . ' in Master Creator. Refresh the page.');
         }
-        $stmt = $db->prepare('SELECT f.id, f.service_id FROM customer_service_flow f INNER JOIN services s ON s.service_id = f.service_id AND s.customer_id = f.customer_id WHERE f.customer_id = ? AND f.service_name = ? AND s.service_type = ? ORDER BY f.active DESC, f.id LIMIT 1');
-        $stmt->execute([$customerId, $name, $stage]);
-        $existing = $stmt->fetch(PDO::FETCH_ASSOC);
-        if ($existing) {
-            $serviceId = $existing['service_id'];
-            $flowId = $existing['id'];
-            $stmt = $db->prepare('UPDATE customer_service_flow SET active = 1 WHERE id = ?');
-            $stmt->execute([$flowId]);
-        } else {
+        if ($createNew) {
             $serviceId = createCustomerStageService($db, $customerId, $stage);
             $stmt = $db->prepare('INSERT INTO customer_service_flow (customer_id, service_name, service_id) VALUES (?, ?, ?)');
             $stmt->execute([$customerId, $name, $serviceId]);
             $flowId = $db->lastInsertId();
+        } else {
+            $serviceId = $flow['service_id'];
+            $stmt = $db->prepare('UPDATE services SET service_type = ? WHERE service_id = ? AND customer_id = ?');
+            $stmt->execute([$stage, $serviceId, $customerId]);
         }
         $db->commit();
         return ['status' => 'success', 'service_id' => $serviceId, 'flow_id' => $flowId, 'stage' => $stage];

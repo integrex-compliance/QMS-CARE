@@ -2329,12 +2329,16 @@ if (data[0]['tax_type'] === "CGST_SGST") {
                         '<input type="text" data-row-id="' + serviceId + '" class="consultingChequeDetails form-control" name="consultingChequeDetails" value="" placeholder="NEFT / Cheque" style="height: 23px; font-size: 11px; border: 1px solid #cbd5e1; border-radius: 4px; padding: 1px 6px;" />' +
                     '</div>' +
                 '</td>' +
+                '<td style="padding: 2px 4px; border: none;">' +
+                    '<div class="table-edit-control">' +
+                        '<input type="text" data-row-id="' + serviceId + '" class="consultingBankAcccountNo form-control" name="consultingBankAcccountNo" value="" placeholder="Bank / A/c" aria-label="Bank account" style="height: 23px; font-size: 11px; border: 1px solid #cbd5e1; border-radius: 4px; padding: 1px 6px;" />' +
+                    '</div>' +
+                '</td>' +
                 '<td style="padding: 2px 4px; border: none; text-align: center; vertical-align: middle;">' +
                     '<a href="javascript:void(0)" class="consultingRowDelete" title="Delete Row" style="color: #ef4444; font-size: 11px;"><i class="fa fa-trash-o"></i></a>' +
                 '</td>' +
                 '<input type="hidden" data-row-id="' + serviceId + '" class="consultingContractDetails" name="consultingContractDetails" value="Payment" />' +
                 '<input type="hidden" data-row-id="' + serviceId + '" class="consultingAmountDecided" name="consultingAmountDecided" value="0" />' +
-                '<input type="hidden" data-row-id="' + serviceId + '" class="consultingBankAcccountNo" name="consultingBankAcccountNo" value="" />' +
                 '<input type="hidden" data-row-id="' + serviceId + '" class="consultingBalance" name="consultingBalance" value="0" />' +
                 '<input type="hidden" data-row-id="' + serviceId + '" class="consultingShortSettle" name="consultingShortSettle" value="0" />' +
                 '<input type="hidden" data-row-id="' + serviceId + '" class="consultingBadDebt" name="consultingBadDebt" value="0" />' +
@@ -2374,12 +2378,16 @@ if (data[0]['tax_type'] === "CGST_SGST") {
                     '<td style="padding: 2px 4px; border: none;">' +
                         '<input type="text" data-row-id="' + serviceId + '" class="consultingChequeDetails form-control" name="consultingChequeDetails" value="Bad Debt / Loss" style="height: 23px; font-size: 11px; border: 1px solid #fca5a5; border-radius: 4px; padding: 1px 6px;" />' +
                     '</td>' +
+                    '<td style="padding: 2px 4px; border: none;">' +
+                        '<div class="table-edit-control">' +
+                            '<input type="text" data-row-id="' + serviceId + '" class="consultingBankAcccountNo form-control" name="consultingBankAcccountNo" value="" placeholder="Bank / A/c" aria-label="Bank account" style="height: 23px; font-size: 11px; border: 1px solid #cbd5e1; border-radius: 4px; padding: 1px 6px;" />' +
+                        '</div>' +
+                    '</td>' +
                     '<td style="padding: 2px 4px; border: none; text-align: center; vertical-align: middle;">' +
                         '<a href="javascript:void(0)" class="consultingRowDelete" title="Delete Row" style="color: #ef4444; font-size: 11px;"><i class="fa fa-trash-o"></i></a>' +
                     '</td>' +
                     '<input type="hidden" data-row-id="' + serviceId + '" class="consultingContractDetails" name="consultingContractDetails" value="Loss" />' +
                     '<input type="hidden" data-row-id="' + serviceId + '" class="consultingAmountDecided" name="consultingAmountDecided" value="0" />' +
-                    '<input type="hidden" data-row-id="' + serviceId + '" class="consultingBankAcccountNo" name="consultingBankAcccountNo" value="" />' +
                     '<input type="hidden" data-row-id="' + serviceId + '" class="consultingBalance" name="consultingBalance" value="0" />' +
                     '<input type="hidden" data-row-id="' + serviceId + '" class="consultingShortSettle" name="consultingShortSettle" value="0" />' +
                     '<input type="hidden" data-row-id="' + serviceId + '" class="consultingBadDebt" name="consultingBadDebt" value="' + num + '" />' +
@@ -2421,12 +2429,16 @@ if (data[0]['tax_type'] === "CGST_SGST") {
                     '<td style="padding: 2px 4px; border: none;">' +
                         '<input type="text" data-row-id="' + serviceId + '" class="consultingChequeDetails form-control" name="consultingChequeDetails" value="Short Settle / Round off" style="height: 23px; font-size: 11px; border: 1px solid #d8b4fe; border-radius: 4px; padding: 1px 6px;" />' +
                     '</td>' +
+                    '<td style="padding: 2px 4px; border: none;">' +
+                        '<div class="table-edit-control">' +
+                            '<input type="text" data-row-id="' + serviceId + '" class="consultingBankAcccountNo form-control" name="consultingBankAcccountNo" value="" placeholder="Bank / A/c" aria-label="Bank account" style="height: 23px; font-size: 11px; border: 1px solid #cbd5e1; border-radius: 4px; padding: 1px 6px;" />' +
+                        '</div>' +
+                    '</td>' +
                     '<td style="padding: 2px 4px; border: none; text-align: center; vertical-align: middle;">' +
                         '<a href="javascript:void(0)" class="consultingRowDelete" title="Delete Row" style="color: #ef4444; font-size: 11px;"><i class="fa fa-trash-o"></i></a>' +
                     '</td>' +
                     '<input type="hidden" data-row-id="' + serviceId + '" class="consultingContractDetails" name="consultingContractDetails" value="Short Settle" />' +
                     '<input type="hidden" data-row-id="' + serviceId + '" class="consultingAmountDecided" name="consultingAmountDecided" value="0" />' +
-                    '<input type="hidden" data-row-id="' + serviceId + '" class="consultingBankAcccountNo" name="consultingBankAcccountNo" value="" />' +
                     '<input type="hidden" data-row-id="' + serviceId + '" class="consultingBalance" name="consultingBalance" value="0" />' +
                     '<input type="hidden" data-row-id="' + serviceId + '" class="consultingShortSettle" name="consultingShortSettle" value="' + num + '" />' +
                     '<input type="hidden" data-row-id="' + serviceId + '" class="consultingBadDebt" name="consultingBadDebt" value="0" />' +
