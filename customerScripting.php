@@ -2044,46 +2044,46 @@ if (data[0]['tax_type'] === "CGST_SGST") {
                             <div class="row" id="service-row" class="service-row">\n\
                                 <div class="col-xs-12 qms_customer_name service_title" data-row-id="" style="cursor: pointer; display: flex; align-items: center; justify-content: space-between; padding: 8px 14px;">\n\
                                     <div class="service-title-left" style="display: flex; align-items: center; gap: 8px; min-width: 80px;"><i class="fa fa-folder-open-o service-folder-icon" style="color: #ffffff; font-size: 15px;"></i></div>\n\
-                                    <div class="service-title-center" style="flex: 1; text-align: center; display: flex; align-items: center; justify-content: center; gap: 6px;"><span class="service-heading-field">Service Type: <strong>Not assigned</strong></span><span class="service-heading-separator" aria-hidden="true">&mdash;</span><span class="service-heading-field">Service Stage: <span class="serviceStatus"></span></span></div>\n\
+                                    <div class="service-title-center" style="flex: 1; text-align: center; display: flex; align-items: center; justify-content: center; gap: 6px;"><span class="service-heading-field"><strong>Not assigned</strong></span><span class="service-heading-separator" aria-hidden="true">-</span><span class="service-heading-field"><span class="serviceStatus"></span></span></div>\n\
                                     <div class="service-title-right" style="display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 80px;"><a class="saveService" data-row-id="" style="display:none !important;"></a><i class="fa fa-chevron-up service-collapse-indicator" style="color: #ffffff; font-size: 13px; margin-left: 4px;" title="Click to collapse / expand"></i></div>\n\
                                 </div>\n\
                                 </div>\n\
                                 <div class="servicebox-data" id="servicebox-data">\n\
                                 <div class="row service-detail-row service-detail-row-top" style="padding-top:2px;">\n\
-                                    <div class="col-xs-3 form-group float-label-control"><label>Service Stage</label>\n\
+                                    <div class="col-xs-3 form-group float-label-control"><div class="service-inline-field"><label>Service Stage</label>\n\
                                         <select class="service-type" id="service-type" name="service-type" data-row-id="" value="">\n\
                                             <option value="" >Select Service Stage</option>'+option+'</select>\n\
-                                    </div>\n\
-                                    <div class="col-xs-3 form-group float-label-control"><label>Cert Body</label>\n\
+                                    </div></div>\n\
+                                    <div class="col-xs-3 form-group float-label-control"><div class="service-inline-field"><label>Cert Body</label>\n\
                                         <select class="cert-body" id="cert-body" name="cert-body" data-row-id="" value="">\n\
                                             <option value="" >Select Certification Body</option>'+option1+'</select>\n\
-                                    </div>\n\
-                                    <div class="col-xs-3 form-group float-label-control"><label>Consulting firm</label>\n\
+                                    </div></div>\n\
+                                    <div class="col-xs-3 form-group float-label-control"><div class="service-inline-field"><label>Consulting Firm</label>\n\
                                         <select class="consulting-firm" id="consulting-firm" name="consulting-firm" data-row-id="" value="">\n\
                                             <option value="" >Select Consulting Firm</option>'+option2+'</select>\n\
-                                    </div>\n\
-                                    <div class="col-xs-3 form-group float-label-control"><label>Lead Consultant</label>\n\
+                                    </div></div>\n\
+                                    <div class="col-xs-3 form-group float-label-control"><div class="service-inline-field"><label>Lead Consultant</label>\n\
                                         <select class="consultant-list" id="consultant-list" name="consultant-list" data-row-id="" value="">\n\
                                             <option value="" >Select Lead Consultant</option>'+option3+'</select>\n\
-                                    </div>\n\
+                                    </div></div>\n\
                                     <input type="hidden" class="service-id" id="service-id" data-row-id="" name="service-id" value="">\n\
                                 </div>\n\
                                     <div class="row service-detail-row">\n\
-                                        <div class="col-xs-2 form-group float-label-control" style="margin-bottom:4px;"><label>Lead Auditor</label>\n\
+                                        <div class="col-xs-2 form-group float-label-control" style="margin-bottom:4px;"><div class="service-inline-field"><label>Lead Auditor</label>\n\
                                             <select class="auditor-list" id="auditor-list" name="auditor-list" data-row-id="" value="">\n\
                                                 <option value="" >Select Lead Auditor</option><?php foreach ($allAuditorList as $auditors) { ?><option value="<?php echo $auditors['auditor_name'] ?>"><?php echo $auditors['auditor_name'] ?></option><?php } ?></select>\n\
-                                        </div>\n\
-                                        <div class="col-xs-2 form-group float-label-control" style="margin-bottom:4px;"><label>Audit Date</label>\n\
-                                            <input type="text" class="audit-date" data-row-id="" name="audit-date" placeholder="Audit Date" value="" required>\n\
-                                        </div>\n\
-                                        <div class="col-xs-3 form-group float-label-control" style="margin-bottom:4px;"><label>Add to</label>\n\
+                                        </div></div>\n\
+                                        <div class="col-xs-2 form-group float-label-control" style="margin-bottom:4px;"><div class="service-inline-field"><label>Audit Date</label>\n\
+                                            <input type="text" class="audit-date" data-row-id="" name="audit-date" placeholder="dd.mm.yyyy" value="" required>\n\
+                                        </div></div>\n\
+                                        <div class="col-xs-3 form-group float-label-control" style="margin-bottom:4px;"><div class="service-inline-field"><label>Add to</label>\n\
                                             <select class="add-to-service" id="add-to-service" name="add-to-service" data-row-id="" value="">\n\
                                                 <option value="" >Select add to</option><?php foreach ($addTODo as $to) { ?><option value="<?php echo $to['add_to'] ?>"><?php echo $to['add_to'] ?></option><?php } ?></select>\n\
-                                        </div>\n\
-                                        <div class="col-xs-2 form-group float-label-control" style="margin-bottom:4px;"><label>Dealing Officer</label>\n\
+                                        </div></div>\n\
+                                        <div class="col-xs-2 form-group float-label-control" style="margin-bottom:4px;"><div class="service-inline-field"><label>Dealing Officer</label>\n\
                                             <select class="handel-by" id="handel-by" name="handel-by" data-row-id="" value="">\n\
                                                 <option value="" >Select Dealing Officer</option><?php foreach ($handlerList as $handler) { ?><option value="<?php echo $handler['handler_name'] ?>"><?php echo $handler['handler_name'] ?></option><?php } ?></select>\n\
-                                        </div>\n\
+                                        </div></div>\n\
                                         <div class="col-xs-3 form-group cert-given-group" style="margin-bottom:4px;">\n\
                                             <label class="cert-given-box"><input type="checkbox" data-row-id="" class="issueCert" data-service="" data-customer="" value=""><span>Certificate Given</span></label>\n\
                                         </div>\n\

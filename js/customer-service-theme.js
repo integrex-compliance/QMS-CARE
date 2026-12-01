@@ -1,21 +1,21 @@
 (function (root) {
     'use strict';
     var palettes = {
-        qms: ['#1558b0', '#eff6ff', '#ffffff'],
-        ohsms: ['#c2410c', '#fff7ed', '#ffffff'],
-        ems: ['#15803d', '#f0fdf4', '#ffffff'],
-        pollution: ['#0f766e', '#f0fdfa', '#ffffff'],
-        zed: ['#475569', '#f8fafc', '#ffffff'],
-        gold: ['#d4af37', '#fffbeb', '#302500'],
-        silver: ['#cbd5e1', '#f8fafc', '#1e293b'],
-        bronze: ['#b87942', '#fff7ed', '#241407'],
-        food: ['#4d7c0f', '#f7fee7', '#ffffff'],
-        security: ['#6d28d9', '#f5f3ff', '#ffffff'],
-        energy: ['#a16207', '#fefce8', '#ffffff'],
-        automotive: ['#334155', '#f1f5f9', '#ffffff'],
-        isi: ['#4338ca', '#eef2ff', '#ffffff'],
-        ce: ['#0369a1', '#f0f9ff', '#ffffff'],
-        trade: ['#9d174d', '#fdf2f8', '#ffffff']
+        qms:        { color: '#1558b0', soft: '#eff6ff', sectionBg: '#e3edfb', ink: '#ffffff', deep: '#0e3c7a', deepInk: '#ffffff', fade: '#c2d5ef', fadeHover: '#b1c9ea', fadeInk: '#0e3c7a' },
+        ohsms:      { color: '#c2410c', soft: '#fff7ed', sectionBg: '#fbeae2', ink: '#ffffff', deep: '#882b08', deepInk: '#ffffff', fade: '#efc7b6', fadeHover: '#eab7a1', fadeInk: '#7c2707' },
+        ems:        { color: '#15803d', soft: '#f0fdf4', sectionBg: '#e0f4e7', ink: '#ffffff', deep: '#0e582a', deepInk: '#ffffff', fade: '#bedec9', fadeHover: '#add5bb', fadeInk: '#0e582a' },
+        pollution:  { color: '#0f766e', soft: '#f0fdfa', sectionBg: '#dff2f0', ink: '#ffffff', deep: '#0a514c', deepInk: '#ffffff', fade: '#b9dad7', fadeHover: '#a7d0cc', fadeInk: '#0a514c' },
+        zed:        { color: '#475569', soft: '#f8fafc', sectionBg: '#e8edf3', ink: '#ffffff', deep: '#2e3948', deepInk: '#ffffff', fade: '#cbd2dc', fadeHover: '#bcc5d2', fadeInk: '#2e3948' },
+        gold:       { color: '#d4af37', soft: '#fffbeb', sectionBg: '#faf2d7', ink: '#302500', deep: '#73580a', deepInk: '#ffffff', fade: '#f2e6bd', fadeHover: '#ecdcab', fadeInk: '#5c4607' },
+        silver:     { color: '#cbd5e1', soft: '#f8fafc', sectionBg: '#edf1f6', ink: '#1e293b', deep: '#475569', deepInk: '#ffffff', fade: '#e2e8f0', fadeHover: '#d5dee9', fadeInk: '#1e293b' },
+        bronze:     { color: '#b87942', soft: '#fff7ed', sectionBg: '#f6ebe0', ink: '#241407', deep: '#7a4d24', deepInk: '#ffffff', fade: '#ead4c0', fadeHover: '#e3c7ad', fadeInk: '#5c3818' },
+        food:       { color: '#4d7c0f', soft: '#f7fee7', sectionBg: '#eaf3dd', ink: '#ffffff', deep: '#35570a', deepInk: '#ffffff', fade: '#cddab9', fadeHover: '#bfd0a6', fadeInk: '#35570a' },
+        security:   { color: '#6d28d9', soft: '#f5f3ff', sectionBg: '#ede6fc', ink: '#ffffff', deep: '#4b1a99', deepInk: '#ffffff', fade: '#d5c1f4', fadeHover: '#c8aef1', fadeInk: '#4b1a99' },
+        energy:     { color: '#a16207', soft: '#fefce8', sectionBg: '#f6eedc', ink: '#ffffff', deep: '#714405', deepInk: '#ffffff', fade: '#e4d1b5', fadeHover: '#dcc4a1', fadeInk: '#633b04' },
+        automotive: { color: '#334155', soft: '#f1f5f9', sectionBg: '#e5e9ef', ink: '#ffffff', deep: '#1e293b', deepInk: '#ffffff', fade: '#c3cad3', fadeHover: '#b3bcc7', fadeInk: '#1e293b' },
+        isi:        { color: '#4338ca', soft: '#eef2ff', sectionBg: '#e7e6fa', ink: '#ffffff', deep: '#2e2590', deepInk: '#ffffff', fade: '#c9c6ef', fadeHover: '#b9b5ea', fadeInk: '#2e2590' },
+        ce:         { color: '#0369a1', soft: '#f0f9ff', sectionBg: '#e0eff8', ink: '#ffffff', deep: '#024870', deepInk: '#ffffff', fade: '#b8d5e5', fadeHover: '#a5c9dd', fadeInk: '#024870' },
+        trade:      { color: '#9d174d', soft: '#fdf2f8', sectionBg: '#f8e5ed', ink: '#ffffff', deep: '#6f0f36', deepInk: '#ffffff', fade: '#e3bdcd', fadeHover: '#dbaac0', fadeInk: '#6f0f36' }
     };
     function theme(name, stage) {
         name = String(name || '').toLowerCase();
@@ -43,8 +43,19 @@
             for (var i = 0; i < name.length; i++) hash = ((hash * 31) + name.charCodeAt(i)) >>> 0;
             key = ['qms', 'pollution', 'security', 'ce', 'trade'][hash % 5];
         }
-        var colors = palettes[key];
-        return {key: key, color: colors[0], soft: colors[1], ink: colors[2]};
+        var p = palettes[key];
+        return {
+            key: key,
+            color: p.color,
+            soft: p.soft,
+            sectionBg: p.sectionBg,
+            ink: p.ink,
+            deep: p.deep,
+            deepInk: p.deepInk,
+            fade: p.fade,
+            fadeHover: p.fadeHover,
+            fadeInk: p.fadeInk
+        };
     }
     if (typeof module === 'object' && module.exports) module.exports = theme;
     else root.customerServiceTheme = theme;

@@ -466,7 +466,7 @@
                             </div>
 
                             <?php if (!Utitlity::checkForUserConsultant() && stripos($customer['company_name'], "consl. ") === FALSE) { ?>
-                            <div class="row" style="margin: 10px 0;">
+                            <div class="row" style="margin: 0;">
                                 <div class="col-xs-12 text-center btn qms_complete_btn show-all-invoices client-ledger-toggle" role="button" tabindex="0" aria-expanded="false" aria-controls="client-ledger-panel">
                                     <span><i class="fa fa-inr" aria-hidden="true"></i> Payment System Summary / Client Ledger</span>
                                 </div>
@@ -566,13 +566,8 @@
 
             foreach ($services as $service1) {
                 $serviceIndex = $serviceNo;
-                $displayHtmlStr = "";
+                $displayHtmlStr = "style='display:none'";
                 $disable = "";
-                if ($serviceNo == $totalServiceCount) {
-                    
-                } else {
-                    $displayHtmlStr = "style='display:none'";
-                }
 
                 if ($serviceNo == $totalSvcCount && ($service1['service_type'] == "CA" || $service1['service_type'] == "SA-1" || $service1['service_type'] == "SA-2" || $service1['service_type'] == "RC")) {
                     
@@ -734,9 +729,9 @@
                             </div>
 
                             <div class="service-title-center" style="flex: 1; text-align: center; display: flex; align-items: center; justify-content: center; gap: 6px;">
-                                <span class="service-heading-field">Service Type: <strong><?php echo htmlspecialchars($flowByService[$serviceId]['service_name'] ?? 'Not assigned', ENT_QUOTES, 'UTF-8'); ?></strong></span>
-                                <span class="service-heading-separator" aria-hidden="true">&mdash;</span>
-                                <span class="service-heading-field">Service Stage: <span class="serviceStatus"><?php echo htmlspecialchars($service1['service_type'] ?? '', ENT_QUOTES, 'UTF-8'); ?></span></span>
+                                <span class="service-heading-field"><strong><?php echo htmlspecialchars($flowByService[$serviceId]['service_name'] ?? 'Not assigned', ENT_QUOTES, 'UTF-8'); ?></strong></span>
+                                <span class="service-heading-separator" aria-hidden="true">-</span>
+                                <span class="service-heading-field"><span class="serviceStatus"><?php echo htmlspecialchars($service1['service_type'] ?? '', ENT_QUOTES, 'UTF-8'); ?></span></span>
                             </div>
 
                             <div class="service-title-right" style="display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 80px;">
@@ -761,135 +756,155 @@
                                 $allowedCardStages = $serviceStagesByName[$flowByService[$serviceId]['service_name']] ?? [];
                                 ?>
                                 <div class="col-xs-3 form-group float-label-control">
-                                    <label for="service-flow-stage-<?php echo (int)$serviceId; ?>">Service Stage</label>
-                                    <select class="flow-current-stage" data-stage-action="update_stage" id="service-flow-stage-<?php echo (int)$serviceId; ?>" data-id="<?php echo (int)$flowByService[$serviceId]['id']; ?>" data-current-stage="<?php echo htmlspecialchars($currentStage, ENT_QUOTES, 'UTF-8'); ?>" title="Change the stage of this service entry." <?php echo ($isReadOnlyServiceType || !$allowedCardStages) ? 'disabled' : ''; ?>>
-                                        <option value="<?php echo htmlspecialchars($currentStage, ENT_QUOTES, 'UTF-8'); ?>" selected <?php echo in_array($currentStage, $allowedCardStages, true) ? '' : 'disabled'; ?>><?php echo htmlspecialchars($currentStage ?: 'Select Service Stage', ENT_QUOTES, 'UTF-8'); ?></option>
-                                        <?php foreach ($allowedCardStages as $stg) { if ($stg === $currentStage) continue; ?>
-                                            <option value="<?php echo htmlspecialchars($stg, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($stg, ENT_QUOTES, 'UTF-8'); ?></option>
-                                        <?php } ?>
-                                    </select>
+                                    <div class="service-inline-field">
+                                        <label for="service-flow-stage-<?php echo (int)$serviceId; ?>">Service Stage</label>
+                                        <select class="flow-current-stage" data-stage-action="update_stage" id="service-flow-stage-<?php echo (int)$serviceId; ?>" data-id="<?php echo (int)$flowByService[$serviceId]['id']; ?>" data-current-stage="<?php echo htmlspecialchars($currentStage, ENT_QUOTES, 'UTF-8'); ?>" title="Change the stage of this service entry." <?php echo ($isReadOnlyServiceType || !$allowedCardStages) ? 'disabled' : ''; ?>>
+                                            <option value="<?php echo htmlspecialchars($currentStage, ENT_QUOTES, 'UTF-8'); ?>" selected <?php echo in_array($currentStage, $allowedCardStages, true) ? '' : 'disabled'; ?>><?php echo htmlspecialchars($currentStage ?: 'Select Service Stage', ENT_QUOTES, 'UTF-8'); ?></option>
+                                            <?php foreach ($allowedCardStages as $stg) { if ($stg === $currentStage) continue; ?>
+                                                <option value="<?php echo htmlspecialchars($stg, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($stg, ENT_QUOTES, 'UTF-8'); ?></option>
+                                            <?php } ?>
+                                        </select>
+                                    </div>
                                 </div>
                             <?php } else { ?>
                             <div class="col-xs-3 form-group float-label-control">
-                                <label>Service Stage</label>
-                                <?php $currentStage = isset($service1['service_type']) ? trim((string)$service1['service_type']) : ''; ?>
-                                <select class="service-type" id="service-type" name="service-type" data-row-id="<?php echo $serviceId; ?>" value="" <?php echo $financeAccess ?><?php echo $fieldAccess ?>>
-                                    <?php if ($currentStage !== '') { ?>
-                                        <option value="<?php echo htmlspecialchars($currentStage, ENT_QUOTES, 'UTF-8') ?>" selected><?php echo htmlspecialchars($currentStage, ENT_QUOTES, 'UTF-8') ?></option>
-                                    <?php } else { ?>
-                                        <option value="">Select Service Stage</option>
-                                    <?php } ?>
-                                    <?php foreach ($allServiceStages as $stg) {
-                                        if ($stg === $currentStage) continue;
-                                    ?>
-                                        <option value="<?php echo htmlspecialchars($stg, ENT_QUOTES, 'UTF-8') ?>"><?php echo htmlspecialchars($stg, ENT_QUOTES, 'UTF-8') ?></option>
-                                    <?php } ?>
-                                </select>
+                                <div class="service-inline-field">
+                                    <label>Service Stage</label>
+                                    <?php $currentStage = isset($service1['service_type']) ? trim((string)$service1['service_type']) : ''; ?>
+                                    <select class="service-type" id="service-type" name="service-type" data-row-id="<?php echo $serviceId; ?>" value="" <?php echo $financeAccess ?><?php echo $fieldAccess ?>>
+                                        <?php if ($currentStage !== '') { ?>
+                                            <option value="<?php echo htmlspecialchars($currentStage, ENT_QUOTES, 'UTF-8') ?>" selected><?php echo htmlspecialchars($currentStage, ENT_QUOTES, 'UTF-8') ?></option>
+                                        <?php } else { ?>
+                                            <option value="">Select Service Stage</option>
+                                        <?php } ?>
+                                        <?php foreach ($allServiceStages as $stg) {
+                                            if ($stg === $currentStage) continue;
+                                        ?>
+                                            <option value="<?php echo htmlspecialchars($stg, ENT_QUOTES, 'UTF-8') ?>"><?php echo htmlspecialchars($stg, ENT_QUOTES, 'UTF-8') ?></option>
+                                        <?php } ?>
+                                    </select>
+                                </div>
                             </div>
                             <?php } ?>
                             <div class="col-xs-3 form-group float-label-control">
-                                <label>Cert Body</label>
-                                <select class="cert-body" id="cert-body" name="cert-body" data-row-id="<?php echo $serviceId; ?>" value=""  <?php echo $financeAccess ?><?php echo $fieldAccess ?>>
-                                    <option value="<?php if (isset($service1['cert_body'])) echo $service1['cert_body'] ?>" ><?php
-                                        if (isset($service1['cert_body']) && !empty($service1['cert_body'])) {
-                                            echo $service1['cert_body'];
-                                        } else {
-                                            echo "Select Cert Body";
-                                        }
-                                        ?> </option>
-                                    <?php foreach ($allCert as $crt) { ?>
-                                        <option value="<?php echo $crt['cert'] ?>"><?php echo $crt['cert'] ?></option>
-                                    <?php } ?>
-                                </select>
+                                <div class="service-inline-field">
+                                    <label>Cert Body</label>
+                                    <select class="cert-body" id="cert-body" name="cert-body" data-row-id="<?php echo $serviceId; ?>" value=""  <?php echo $financeAccess ?><?php echo $fieldAccess ?>>
+                                        <option value="<?php if (isset($service1['cert_body'])) echo $service1['cert_body'] ?>" ><?php
+                                            if (isset($service1['cert_body']) && !empty($service1['cert_body'])) {
+                                                echo $service1['cert_body'];
+                                            } else {
+                                                echo "Select Cert Body";
+                                            }
+                                            ?> </option>
+                                        <?php foreach ($allCert as $crt) { ?>
+                                            <option value="<?php echo $crt['cert'] ?>"><?php echo $crt['cert'] ?></option>
+                                        <?php } ?>
+                                    </select>
+                                </div>
                             </div>
                             <div class="col-xs-3 form-group float-label-control">
-                                <label>Consulting firm</label>
-                                <select class="consulting-firm" id="consulting-firm" name="consulting-firm" data-row-id="<?php echo $serviceId; ?>" value=""  <?php echo $financeAccess ?><?php echo $fieldAccess ?>>
-                                    <option value="<?php if (isset($service1['consulting_firm'])) echo $service1['consulting_firm'] ?>" ><?php
-                                        if (isset($service1['consulting_firm']) && !empty($service1['consulting_firm'])) {
-                                            echo $service1['consulting_firm'];
-                                        } else {
-                                            echo "Select Consulting firm";
-                                        }
-                                        ?> </option>
-                                    <?php foreach ($consultFirm as $firm) { ?>
-                                        <option value="<?php echo $firm['firm_name'] ?>"><?php echo $firm['firm_name'] ?></option>
-                                    <?php } ?>
-                                </select>
+                                <div class="service-inline-field">
+                                    <label>Consulting Firm</label>
+                                    <select class="consulting-firm" id="consulting-firm" name="consulting-firm" data-row-id="<?php echo $serviceId; ?>" value=""  <?php echo $financeAccess ?><?php echo $fieldAccess ?>>
+                                        <option value="<?php if (isset($service1['consulting_firm'])) echo $service1['consulting_firm'] ?>" ><?php
+                                            if (isset($service1['consulting_firm']) && !empty($service1['consulting_firm'])) {
+                                                echo $service1['consulting_firm'];
+                                            } else {
+                                                echo "Select Consulting firm";
+                                            }
+                                            ?> </option>
+                                        <?php foreach ($consultFirm as $firm) { ?>
+                                            <option value="<?php echo $firm['firm_name'] ?>"><?php echo $firm['firm_name'] ?></option>
+                                        <?php } ?>
+                                    </select>
+                                </div>
                             </div>
                             <div class="col-xs-3 form-group float-label-control">
-                                <label>Lead Consultant</label>
-                                <select class="consultant-list" id="consultant-list" name="consultant-list" data-row-id="<?php echo $serviceId; ?>" value="" <?php echo $financeAccess ?> <?php echo $fieldAccess ?>>
-                                    <option value="<?php if (isset($service1['consultant'])) echo $service1['consultant'] ?>" ><?php
-                                        if (isset($service1['consultant']) && !empty($service1['consultant'])) {
-                                            echo $service1['consultant'];
-                                        } else {
-                                            echo "Select Lead Consultant";
-                                        }
-                                        ?> </option>
-                                    <?php foreach ($consultant as $cunslt) { ?>
-                                        <option value="<?php echo $cunslt['consultant_name'] ?>"><?php echo $cunslt['consultant_name'] ?></option>
-                                    <?php } ?>
-                                </select>
+                                <div class="service-inline-field">
+                                    <label>Lead Consultant</label>
+                                    <select class="consultant-list" id="consultant-list" name="consultant-list" data-row-id="<?php echo $serviceId; ?>" value="" <?php echo $financeAccess ?> <?php echo $fieldAccess ?>>
+                                        <option value="<?php if (isset($service1['consultant'])) echo $service1['consultant'] ?>" ><?php
+                                            if (isset($service1['consultant']) && !empty($service1['consultant'])) {
+                                                echo $service1['consultant'];
+                                            } else {
+                                                echo "Select Lead Consultant";
+                                            }
+                                            ?> </option>
+                                        <?php foreach ($consultant as $cunslt) { ?>
+                                            <option value="<?php echo $cunslt['consultant_name'] ?>"><?php echo $cunslt['consultant_name'] ?></option>
+                                        <?php } ?>
+                                    </select>
+                                </div>
                             </div>
                             <input type="hidden" data-row-id="<?php echo $serviceId; ?>" class="service-id" id="service-id" name="service-id" value="<?php if (isset($serviceId)) echo $serviceId; ?>">
                         </div>
                         <div class="row service-detail-row">
                             <div class="col-xs-2 form-group float-label-control" style="margin-bottom:4px;">
-                                <label>Lead Auditor</label>
-                                <select class="auditor-list" id="auditor-list" name="auditor-list" data-row-id="<?php echo $serviceId; ?>" value="" <?php echo $financeAccess ?>>
-                                    <option value="<?php if (isset($service1['auditor'])) echo $service1['auditor'] ?>" ><?php
-                                        if (isset($service1['auditor']) && !empty($service1['auditor'])) {
-                                            echo $service1['auditor'];
-                                        } else {
-                                            echo "Select Lead Auditor";
-                                        }
-                                        ?> </option>
-                                    <?php foreach ($allAuditorList as $auditors) { ?>
-                                        <option value="<?php echo $auditors['auditor_name'] ?>"><?php echo $auditors['auditor_name'] ?></option>
-                                    <?php } ?>
-                                </select>
-                            </div>
-                            <div class="col-xs-2 form-group float-label-control" style="margin-bottom:4px;">
-                                <label>Audit Date</label>
-                                <input type="text" class="<?php echo $addClassToAudit ?>" data-row-id="<?php echo $serviceId; ?>"  name="audit-date" placeholder="Audit Date" value="<?php if (isset($service1['audit_date'])) echo simpleDateConversion($service1['audit_date']) ?>" <?php echo $financeAccess ?>>
-                            </div>
-                            <?php if (Utitlity::checkForUserConsultant() || Utitlity::checkForUserFinance()) { ?>
-                                <div class="col-xs-3 form-group float-label-control" style="margin-bottom:4px;">
-                                    <label>Add to</label>
-                                    <input type="text" class="add-to-service" data-row-id="<?php echo $serviceId; ?>"  name="add-to-service" placeholder="add-to-service" value="<?php if (isset($service1['add_service_to'])) echo $service1['add_service_to'] ?>" <?php echo $financeAccess ?> <?php echo $fieldAccess ?> <?php echo $marketAccess ?>>
-                                </div>
-                            <?php } else { ?>                           
-                                <div class="col-xs-3 form-group float-label-control" style="margin-bottom:4px;">
-                                    <label>Add to</label>
-                                    <select class="add-to-service" id="add-to-service" name="add-to-service" data-row-id="<?php echo $serviceId; ?>" value="" <?php echo $financeAccess ?>>
-                                        <option value="<?php if (isset($service1['add_service_to'])) echo $service1['add_service_to'] ?>" ><?php
-                                            if (isset($service1['add_service_to']) && !empty($service1['add_service_to'])) {
-                                                echo $service1['add_service_to'];
+                                <div class="service-inline-field">
+                                    <label>Lead Auditor</label>
+                                    <select class="auditor-list" id="auditor-list" name="auditor-list" data-row-id="<?php echo $serviceId; ?>" value="" <?php echo $financeAccess ?>>
+                                        <option value="<?php if (isset($service1['auditor'])) echo $service1['auditor'] ?>" ><?php
+                                            if (isset($service1['auditor']) && !empty($service1['auditor'])) {
+                                                echo $service1['auditor'];
                                             } else {
-                                                echo "Select add to";
+                                                echo "Select Lead Auditor";
                                             }
-                                            ?></option>
-                                        <?php foreach ($addTODo as $to) { ?>
-                                            <option value="<?php echo $to['add_to'] ?>"><?php echo $to['add_to'] ?></option>
+                                            ?> </option>
+                                        <?php foreach ($allAuditorList as $auditors) { ?>
+                                            <option value="<?php echo $auditors['auditor_name'] ?>"><?php echo $auditors['auditor_name'] ?></option>
                                         <?php } ?>
                                     </select>
                                 </div>
+                            </div>
+                            <div class="col-xs-2 form-group float-label-control" style="margin-bottom:4px;">
+                                <div class="service-inline-field">
+                                    <label>Audit Date</label>
+                                    <input type="text" class="<?php echo $addClassToAudit ?>" data-row-id="<?php echo $serviceId; ?>"  name="audit-date" placeholder="dd.mm.yyyy" value="<?php if (isset($service1['audit_date'])) echo simpleDateConversion($service1['audit_date']) ?>" <?php echo $financeAccess ?>>
+                                </div>
+                            </div>
+                            <?php if (Utitlity::checkForUserConsultant() || Utitlity::checkForUserFinance()) { ?>
+                                <div class="col-xs-3 form-group float-label-control" style="margin-bottom:4px;">
+                                    <div class="service-inline-field">
+                                        <label>Add to</label>
+                                        <input type="text" class="add-to-service" data-row-id="<?php echo $serviceId; ?>"  name="add-to-service" placeholder="Add to" value="<?php if (isset($service1['add_service_to'])) echo $service1['add_service_to'] ?>" <?php echo $financeAccess ?> <?php echo $fieldAccess ?> <?php echo $marketAccess ?>>
+                                    </div>
+                                </div>
+                            <?php } else { ?>                           
+                                <div class="col-xs-3 form-group float-label-control" style="margin-bottom:4px;">
+                                    <div class="service-inline-field">
+                                        <label>Add to</label>
+                                        <select class="add-to-service" id="add-to-service" name="add-to-service" data-row-id="<?php echo $serviceId; ?>" value="" <?php echo $financeAccess ?>>
+                                            <option value="<?php if (isset($service1['add_service_to'])) echo $service1['add_service_to'] ?>" ><?php
+                                                if (isset($service1['add_service_to']) && !empty($service1['add_service_to'])) {
+                                                    echo $service1['add_service_to'];
+                                                } else {
+                                                    echo "Select add to";
+                                                }
+                                                ?></option>
+                                            <?php foreach ($addTODo as $to) { ?>
+                                                <option value="<?php echo $to['add_to'] ?>"><?php echo $to['add_to'] ?></option>
+                                            <?php } ?>
+                                        </select>
+                                    </div>
+                                </div>
                             <?php } ?>
                             <div class="col-xs-2 form-group float-label-control" style="margin-bottom:4px;">
-                                <label>Dealing Officer</label>
-                                <select class="handel-by" id="handel-by" name="handel-by" data-row-id="<?php echo $serviceId; ?>" value="" <?php echo $financeAccess ?>>
-                                    <option value="<?php if (isset($service1['handel_by'])) echo $service1['handel_by'] ?>" ><?php
-                                        if (isset($service1['handel_by']) && !empty($service1['handel_by'])) {
-                                            echo $service1['handel_by'];
-                                        } else {
-                                            echo "Select Dealing Officer";
-                                        }
-                                        ?></option>
-                                    <?php foreach ($handlerList as $handler) { ?>
-                                        <option value="<?php echo $handler['handler_name'] ?>"><?php echo $handler['handler_name'] ?></option>
-                                    <?php } ?>
-                                </select>                                
+                                <div class="service-inline-field">
+                                    <label>Dealing Officer</label>
+                                    <select class="handel-by" id="handel-by" name="handel-by" data-row-id="<?php echo $serviceId; ?>" value="" <?php echo $financeAccess ?>>
+                                        <option value="<?php if (isset($service1['handel_by'])) echo $service1['handel_by'] ?>" ><?php
+                                            if (isset($service1['handel_by']) && !empty($service1['handel_by'])) {
+                                                echo $service1['handel_by'];
+                                            } else {
+                                                echo "Select Dealing Officer";
+                                            }
+                                            ?></option>
+                                        <?php foreach ($handlerList as $handler) { ?>
+                                            <option value="<?php echo $handler['handler_name'] ?>"><?php echo $handler['handler_name'] ?></option>
+                                        <?php } ?>
+                                    </select>
+                                </div>
                             </div>
                             <?php if (isset($service1['service_type']) && ($service1['service_type'] == "CA" || $service1['service_type'] == "SA-1" || $service1['service_type'] == "SA-2" || $service1['service_type'] == "RC")) { ?>
                                 <div class="col-xs-3 form-group cert-given-group" style="margin-bottom:4px;">
@@ -1799,7 +1814,7 @@ body, #page-content-wrapper {
     border-radius: 10px !important;
     box-shadow: 0 2px 10px rgba(15, 35, 70, 0.06) !important;
     margin-top: 8px !important;
-    margin-bottom: 12px !important;
+    margin-bottom: 8px !important;
     overflow: visible !important;
     color: #1e293b !important;
 }
@@ -1878,8 +1893,8 @@ body, #page-content-wrapper {
 .qms-profile-body {
     display: flex !important;
     flex-wrap: wrap !important;
-    gap: 20px 28px !important;
-    padding: 16px 20px !important;
+    gap: 14px 28px !important;
+    padding: 14px 20px 10px 20px !important;
     background: #ffffff !important;
 }
 .qms-profile-info-col {
@@ -2322,6 +2337,9 @@ body, #page-content-wrapper {
     color: #ffffff !important;
     border-color: #0284c7 !important;
 }
+.qms_complete_btn.client-ledger-toggle {
+    margin-bottom: 0 !important;
+}
 
 /* ========================================================
    MODERN SERVICE CARD & PAYMENT SYSTEM STYLING
@@ -2397,51 +2415,120 @@ body, #page-content-wrapper {
     padding: 8px 12px 6px 12px !important;
 }
 .servicebox-data .service-detail-row {
-    margin-left: -5px !important;
-    margin-right: -5px !important;
+    display: flex !important;
+    flex-wrap: wrap !important;
+    margin-left: -4px !important;
+    margin-right: -4px !important;
     margin-top: 0 !important;
 }
-.servicebox-data .service-detail-row > [class*="col-"] {
-    padding-left: 5px !important;
-    padding-right: 5px !important;
+.servicebox-data .service-detail-row::before,
+.servicebox-data .service-detail-row::after {
+    display: none !important;
 }
-.servicebox-data .float-label-control {
-    margin-bottom: 4px !important;
+.servicebox-data .service-detail-row > [class*="col-"] {
+    padding-left: 4px !important;
+    padding-right: 4px !important;
+    float: none !important;
+}
+@media (min-width: 992px) {
+    .servicebox-data .service-detail-row > .col-xs-3,
+    .servicebox-data .service-detail-row > .col-xs-2 {
+        flex: 1 1 0 !important;
+        width: auto !important;
+        min-width: 0 !important;
+    }
+    .servicebox-data .service-detail-row > .cert-given-group {
+        flex: 0 0 auto !important;
+        width: auto !important;
+        min-width: 145px !important;
+    }
+}
+@media (max-width: 991px) {
+    .servicebox-data .service-detail-row > .col-xs-3,
+    .servicebox-data .service-detail-row > .col-xs-2,
+    .servicebox-data .service-detail-row > .cert-given-group {
+        flex: 1 1 210px !important;
+        width: auto !important;
+        min-width: 0 !important;
+    }
+}
+.servicebox-data .float-label-control,
+.servicebox-data .cert-given-group {
+    margin-bottom: 6px !important;
     position: relative !important;
 }
+.servicebox-data .service-inline-field {
+    display: flex !important;
+    align-items: center !important;
+    gap: 4px !important;
+    height: 28px !important;
+    min-height: 28px !important;
+    max-height: 28px !important;
+    padding: 0 0 0 8px !important;
+    background: #ffffff !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 4px !important;
+    box-sizing: border-box !important;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+}
+.servicebox-data .service-inline-field:hover {
+    border-color: #94a3b8 !important;
+}
+.servicebox-data .service-inline-field:focus-within {
+    border-color: #2563eb !important;
+    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15) !important;
+}
+.servicebox-data .service-inline-field:has(> :disabled),
+.servicebox-data .service-inline-field:has(> [readonly]) {
+    background-color: #f8fafc !important;
+    border-color: #e2e8f0 !important;
+}
 .servicebox-data .float-label-control label {
-    font-size: 10px !important;
+    font-size: 11px !important;
     font-weight: 600 !important;
-    text-transform: uppercase !important;
-    letter-spacing: 0.04em !important;
+    text-transform: none !important;
+    letter-spacing: 0.01em !important;
     color: #64748b !important;
-    margin-top: 2px !important;
-    margin-bottom: 0 !important;
-    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    flex: 0 0 auto !important;
     position: static !important;
+    z-index: 1 !important;
     opacity: 1 !important;
-    line-height: 1.2 !important;
+    visibility: visible !important;
+    animation: none !important;
+    -webkit-animation: none !important;
+    line-height: 1 !important;
     white-space: nowrap !important;
-    overflow: hidden !important;
-    text-overflow: ellipsis !important;
+    cursor: pointer !important;
+}
+.servicebox-data .service-inline-field > label::after {
+    content: "-" !important;
+    margin-left: 4px !important;
+    margin-right: 1px !important;
+    color: #94a3b8 !important;
 }
 .servicebox-data select,
 .servicebox-data .float-label-control input[type="text"] {
-    height: 27px !important;
-    min-height: 27px !important;
-    max-height: 27px !important;
-    border: 1px solid #cbd5e1 !important;
-    border-radius: 4px !important;
-    padding: 0 20px 0 8px !important;
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    width: auto !important;
+    height: 26px !important;
+    min-height: 26px !important;
+    max-height: 26px !important;
+    border: 0 !important;
+    border-radius: 0 4px 4px 0 !important;
+    padding: 0 18px 0 2px !important;
     font-size: 11.5px !important;
-    font-weight: 500 !important;
-    line-height: 25px !important;
+    font-weight: 600 !important;
+    line-height: 26px !important;
     color: #0f172a !important;
-    background-color: #ffffff !important;
-    width: 100% !important;
+    background-color: transparent !important;
     box-sizing: border-box !important;
     box-shadow: none !important;
-    transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+    transition: color 0.15s ease !important;
     -webkit-appearance: none;
     -moz-appearance: none;
     appearance: none;
@@ -2450,30 +2537,35 @@ body, #page-content-wrapper {
     background-position: right 7px center !important;
     background-size: 7px 4px !important;
     cursor: pointer !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
 }
 .servicebox-data .float-label-control input[type="text"] {
-    padding: 0 8px !important;
+    padding: 0 8px 0 2px !important;
     background-image: none !important;
     cursor: text !important;
 }
+.servicebox-data .float-label-control input[type="text"]::placeholder {
+    font-weight: 400 !important;
+    color: #94a3b8 !important;
+}
 .servicebox-data select:hover,
 .servicebox-data .float-label-control input[type="text"]:hover {
-    border-color: #94a3b8 !important;
+    border-color: transparent !important;
 }
 .servicebox-data select:focus,
 .servicebox-data .float-label-control input[type="text"]:focus {
-    border-color: #2563eb !important;
-    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15) !important;
+    border: 0 !important;
+    box-shadow: none !important;
     outline: none !important;
 }
 .servicebox-data select:disabled,
 .servicebox-data select[readonly],
 .servicebox-data .float-label-control input[type="text"]:disabled,
 .servicebox-data .float-label-control input[type="text"][readonly] {
-    background-color: #f8fafc !important;
+    background-color: transparent !important;
     color: #64748b !important;
     cursor: not-allowed !important;
-    border-color: #e2e8f0 !important;
 }
 
 /* Certificate Given Compact Box */
@@ -2481,9 +2573,9 @@ body, #page-content-wrapper {
     display: flex !important;
     align-items: center !important;
     gap: 6px !important;
-    height: 27px !important;
-    min-height: 27px !important;
-    max-height: 27px !important;
+    height: 28px !important;
+    min-height: 28px !important;
+    max-height: 28px !important;
     padding: 0 8px !important;
     background: #f8fafc !important;
     border: 1px solid #cbd5e1 !important;
@@ -3095,58 +3187,227 @@ table.compact-payment-table.service_details tbody td {
 .kpi-cb-balance.kpi-chip-success { border-left: 3px solid #16a34a !important; background: #f0fdf4 !important; }
 .kpi-cb-balance.kpi-chip-success .kpi-chip-value { color: #15803d !important; }
 
-/* Invoicing & Payment System 3-Column Component Styles */
-.compact-invoicing-table thead th,
-.compact-payment-receipt-table thead th {
-    font-size: 10px !important;
-    font-weight: 600 !important;
-    letter-spacing: 0.04em !important;
-    text-transform: uppercase !important;
-    color: #64748b !important;
-    padding: 2px 4px !important;
-}
-.compact-invoicing-table tbody td,
-.compact-payment-receipt-table tbody td {
-    padding: 2px 4px !important;
-    vertical-align: middle !important;
-}
+/* Invoicing & Payment System 3-Column Component Styles (Framed Card Grid) */
 .service-payment-system-card {
+    background: #ffffff !important;
     border: 1.5px solid #cbd5e1 !important;
+    border-radius: 8px !important;
+    padding: 6px !important;
+    margin-bottom: 6px !important;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04) !important;
     transition: border-color 0.2s ease, box-shadow 0.2s ease !important;
+}
+.service-payment-system-card.is-matched {
+    border: 1.5px solid #4ade80 !important;
+    box-shadow: 0 2px 8px rgba(34, 197, 94, 0.12) !important;
+}
+.service-payment-system-card.is-excess {
+    border: 1.5px solid #f59e0b !important;
+}
+.service-payment-system-card .payment-columns-flex {
+    gap: 6px !important;
+    align-items: stretch !important;
+}
+.service-payment-system-card .invoicing-column,
+.service-payment-system-card .payment-column,
+.service-payment-system-card .notes-column {
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 6px !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+}
+.service-payment-system-card .invoicing-column {
+    flex: 0 0 39% !important;
+    max-width: 39% !important;
+}
+.service-payment-system-card .payment-column {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+}
+.service-payment-system-card .notes-column {
+    flex: 0 0 11.5% !important;
+    max-width: 11.5% !important;
+    min-width: 112px !important;
+}
+.service-payment-system-card .invoicing-header-row,
+.service-payment-system-card .payment-header-row,
+.service-payment-system-card .notes-header-row {
+    background: #f8fafc !important;
+    border-bottom: 1px solid #cbd5e1 !important;
+    padding: 4px 8px !important;
+    margin-bottom: 0 !important;
+    min-height: 30px !important;
+    display: flex !important;
+    align-items: center !important;
+}
+.service-payment-system-card .inv-index-circle {
+    border-color: #93c5fd !important;
+    background: #eff6ff !important;
+    color: #1d4ed8 !important;
+}
+.service-payment-system-card .invoicing-header-row span[style*="color: #1e40af"] {
+    color: #1e293b !important;
+}
+.service-payment-system-card .inv-service-badge {
+    border: 1px solid #93c5fd !important;
+    background: #ffffff !important;
+    color: #1e3a8a !important;
+    padding: 1px 12px !important;
+    min-width: 44px !important;
+    text-align: center !important;
+}
+.service-payment-system-card .serviceInvoiceBtn.header-invoice-btn {
+    background: #1e3a8a !important;
+    border-radius: 999px !important;
+    padding: 1px 10px !important;
+}
+.service-payment-system-card .serviceInvoiceBtn.header-invoice-btn:hover {
+    background: #1e40af !important;
 }
 .service-payment-system-card .table-responsive {
     border: none !important;
-    margin-bottom: 4px !important;
+    margin-bottom: 0 !important;
+    flex: 1 1 auto !important;
     overflow-x: visible !important;
 }
-.service-payment-system-card .compact-invoicing-table th,
-.service-payment-system-card .compact-payment-receipt-table th {
-    font-size: 9.5px !important;
-    line-height: 1.15 !important;
-    padding: 2px 3px !important;
-    white-space: normal !important;
+.service-payment-system-card .compact-invoicing-table,
+.service-payment-system-card .compact-payment-receipt-table {
+    border-collapse: collapse !important;
+    border-spacing: 0 !important;
+    width: 100% !important;
+    margin-bottom: 0 !important;
 }
-.service-payment-system-card .compact-invoicing-table td,
-.service-payment-system-card .compact-payment-receipt-table td {
-    padding: 2px 3px !important;
+.service-payment-system-card .compact-invoicing-table thead th,
+.service-payment-system-card .compact-payment-receipt-table thead th {
+    background: #ffffff !important;
+    color: #475569 !important;
+    font-size: 9px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.02em !important;
+    text-transform: uppercase !important;
+    line-height: 1.2 !important;
+    padding: 4px 4px !important;
+    white-space: nowrap !important;
+    text-align: center !important;
+    border: none !important;
+    border-right: 1px solid #e2e8f0 !important;
+    border-bottom: 1.5px solid #cbd5e1 !important;
+}
+.service-payment-system-card .compact-invoicing-table thead th:last-child,
+.service-payment-system-card .compact-payment-receipt-table thead th:last-child {
+    border-right: none !important;
+}
+.service-payment-system-card .compact-invoicing-table tbody td,
+.service-payment-system-card .compact-payment-receipt-table tbody td {
+    padding: 3px 4px !important;
+    vertical-align: middle !important;
+    background: #ffffff !important;
+    border: none !important;
+    border-right: 1px solid #e2e8f0 !important;
+    border-bottom: 1px solid #e2e8f0 !important;
+}
+.service-payment-system-card .compact-invoicing-table tbody td:last-child,
+.service-payment-system-card .compact-payment-receipt-table tbody td:last-child {
+    border-right: none !important;
+}
+.service-payment-system-card.is-matched .compact-invoicing-table tbody tr.inv-data-row td,
+.service-payment-system-card.is-matched .compact-payment-receipt-table tbody tr.consulting_subsection:not(.row-is-loss):not(.row-is-short) td {
+    background: #f0fdf4 !important;
+}
+.service-payment-system-card .compact-payment-receipt-table tbody tr.row-is-loss td {
+    background: #fff1f2 !important;
+}
+.service-payment-system-card .compact-payment-receipt-table tbody tr.row-is-short td {
+    background: #faf5ff !important;
 }
 .service-payment-system-card .compact-payment-receipt-table input.form-control {
-    padding: 1px 4px !important;
+    height: 24px !important;
+    min-height: 24px !important;
+    max-height: 24px !important;
+    padding: 1px 5px !important;
+    font-size: 11px !important;
+    border-radius: 4px !important;
+}
+.service-payment-system-card .compact-payment-receipt-table .table-edit-control input.consultingPaymentReceived {
+    background: #ffffff !important;
+    border-color: #cbd5e1 !important;
+    color: #0f172a !important;
+}
+.service-payment-system-card .compact-payment-receipt-table .table-edit-control:has(.payment-check-icon) input.consultingPaymentReceived {
+    background: #f0fdf4 !important;
+    border-color: #86efac !important;
+    color: #166534 !important;
+    padding-left: 18px !important;
+}
+.service-payment-system-card .payment-check-icon {
+    top: 50% !important;
+    left: 6px !important;
+    transform: translateY(-50%) !important;
+}
+.service-payment-system-card .invoice-firm-name {
     font-size: 10.5px !important;
+    line-height: 1.2 !important;
+    text-align: left !important;
+}
+.service-payment-system-card .invoicing-column > div:last-child {
+    margin-top: auto !important;
+    padding: 4px 8px !important;
+    border-top: 1px solid #cbd5e1 !important;
+    background: #ffffff !important;
+    min-height: 31px !important;
 }
 .service-payment-system-card .payment-footer-chips-row {
-    gap: 4px !important;
-    font-size: 9.5px !important;
+    margin-top: auto !important;
+    padding: 4px 8px !important;
+    border-top: 1px solid #cbd5e1 !important;
+    background: #ffffff !important;
+    min-height: 31px !important;
+    gap: 10px !important;
+    font-size: 10px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.02em !important;
 }
 .service-payment-system-card .payment-footer-chips-row .chip-item {
-    padding: 1px 5px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: transparent !important;
+    border: none !important;
     white-space: nowrap !important;
+}
+.service-payment-system-card .payment-footer-chips-row .chip-received {
+    color: #15803d !important;
+}
+.service-payment-system-card .payment-footer-chips-row .chip-tds {
+    color: #c2410c !important;
+}
+.service-payment-system-card .payment-footer-chips-row .chip-short {
+    color: #7c3aed !important;
+}
+.service-payment-system-card .payment-footer-chips-row .chip-loss {
+    color: #dc2626 !important;
 }
 .service-payment-system-card .payment-footer-chips-row .chip-matched-status .badge {
     font-size: 9.5px !important;
-    padding: 2px 6px !important;
+    padding: 2px 7px !important;
+    border-radius: 4px !important;
 }
-@media (max-width: 1024px) {
+.service-payment-system-card .notes-column .serviceNotesText {
+    border: none !important;
+    border-radius: 0 !important;
+    padding: 6px 8px !important;
+    resize: none !important;
+    flex: 1 1 auto !important;
+    min-height: 60px !important;
+    box-shadow: none !important;
+}
+.service-payment-system-card .notes-column .serviceNotesText:focus {
+    outline: none !important;
+    background: #fcfdff !important;
+}
+@media (max-width: 1180px) {
     .service-payment-system-card .payment-columns-flex {
         flex-wrap: wrap !important;
     }
@@ -3155,19 +3416,10 @@ table.compact-payment-table.service_details tbody td {
     .service-payment-system-card .notes-column {
         flex: 1 1 100% !important;
         max-width: 100% !important;
-        border-right: none !important;
-        padding-right: 0 !important;
     }
     .service-payment-system-card .table-responsive {
         overflow-x: auto !important;
     }
-}
-.service-payment-system-card.is-matched {
-    border: 1.5px solid #22c55e !important;
-    box-shadow: 0 2px 8px rgba(34, 197, 94, 0.12) !important;
-}
-.service-payment-system-card.is-excess {
-    border: 1.5px solid #f59e0b !important;
 }
 .inv-pill {
     border: 1px solid #cbd5e1 !important;
@@ -3183,14 +3435,14 @@ table.compact-payment-table.service_details tbody td {
 }
 .service-payment-system-card.is-matched .inv-pill {
     border-color: #86efac !important;
-    background: #f0fdf4 !important;
+    background: #ffffff !important;
     color: #166534 !important;
 }
 .inv-cell-box {
     border: 1px solid #cbd5e1 !important;
     border-radius: 4px !important;
     padding: 1px 5px !important;
-    font-size: 11.5px !important;
+    font-size: 11px !important;
     line-height: 18px !important;
     background: #ffffff !important;
 }
@@ -3209,37 +3461,6 @@ table.compact-payment-table.service_details tbody td {
     border-color: #86efac !important;
     background: #f0fdf4 !important;
     color: #166534 !important;
-}
-.payment-footer-chips-row {
-    font-size: 10.5px !important;
-    font-weight: 600 !important;
-    letter-spacing: 0.02em !important;
-}
-.payment-footer-chips-row .chip-item {
-    padding: 1px 6px !important;
-    border-radius: 4px !important;
-    background: #f8fafc !important;
-    border: 1px solid #e2e8f0 !important;
-}
-.payment-footer-chips-row .chip-received {
-    color: #166534 !important;
-    background: #f0fdf4 !important;
-    border-color: #bbf7d0 !important;
-}
-.payment-footer-chips-row .chip-tds {
-    color: #c2410c !important;
-    background: #fff7ed !important;
-    border-color: #fed7aa !important;
-}
-.payment-footer-chips-row .chip-short {
-    color: #6b21a8 !important;
-    background: #faf5ff !important;
-    border-color: #e9d5ff !important;
-}
-.payment-footer-chips-row .chip-baddebt {
-    color: #b91c1c !important;
-    background: #fef2f2 !important;
-    border-color: #fecaca !important;
 }
 
 /* ========================================================

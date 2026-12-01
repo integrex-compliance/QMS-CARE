@@ -15,7 +15,13 @@
                 $(this).attr('data-flow-theme', theme.key);
                 this.style.setProperty('--flow-color', theme.color);
                 this.style.setProperty('--flow-soft', theme.soft);
+                this.style.setProperty('--flow-section-bg', theme.sectionBg);
                 this.style.setProperty('--flow-ink', theme.ink);
+                this.style.setProperty('--flow-deep', theme.deep);
+                this.style.setProperty('--flow-deep-ink', theme.deepInk);
+                this.style.setProperty('--flow-fade', theme.fade);
+                this.style.setProperty('--flow-fade-hover', theme.fadeHover);
+                this.style.setProperty('--flow-fade-ink', theme.fadeInk);
             });
         }
         function updateGroupControls() {
