@@ -3,7 +3,7 @@
 session_start();
 include_once './dbConnect.php';
 require_once __DIR__ . '/payment_schema.php';
-require_once __DIR__ . '/service_stage_config.php';
+require_once __DIR__ . '/customer_service_flow.php';
 header('Content-Type: application/json');
 
 try {
@@ -21,20 +21,41 @@ try {
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     try {
     header('Content-Type: application/json');
+    if (in_array($_POST['action'], ['move_receipt','reconcile_history','link_invoice','unlink_invoice'], true)) {
+        if (!paymentCanManageLinks()
+            || empty($_SESSION['service_flow_csrf']) || !hash_equals($_SESSION['service_flow_csrf'], $_POST['csrf'] ?? '')) {
+            http_response_code(403); echo json_encode(['error' => 'Sign in with payment editing access and refresh the account.']); return;
+        }
+    }
+    if ($_POST['action'] === 'reconcile_history') {
+        require_once __DIR__ . '/legacy_invoice_reconciliation.php';
+        $customer = (string)($_POST['customer_id'] ?? '');
+        if (!ctype_digit($customer) || !(int)$customer) throw new InvalidArgumentException('Select a customer.');
+        $report = legacyLinkReport(loadLegacyInvoiceData($db, $customer), $customer);
+        if (!hash_equals($report['snapshot_sha256'], (string)($_POST['snapshot'] ?? ''))) throw new InvalidArgumentException('The account changed. Refresh to see the current matches.');
+        ensureLegacyLinkAudit($db);
+        echo json_encode(applyLegacyInvoiceReport($db, $report)); return;
+    }
+    if ($_POST['action'] === 'move_receipt') {
+        paymentMoveReceipt($db, $_POST, $paymentHasFlow);
+        echo json_encode(['status' => 'success']); return;
+    }
     if ($_POST['action'] === 'link_invoice') {
         $invId = (int)$_POST['invoice_id'];
         $svcId = (int)$_POST['service_id'];
         $custId = (int)$_POST['customer_id'];
-        $stmt = $db->prepare("UPDATE invoice_details SET service_id = :svc WHERE invoice_id = :inv AND customer_id = :cust");
-        $stmt->execute([':svc' => $svcId, ':inv' => $invId, ':cust' => $custId]);
+        $stmt = $db->prepare("UPDATE invoice_details SET service_id = :svc WHERE invoice_id = :inv AND customer_id = :cust AND is_deleted = 'No' AND COALESCE(service_id,0) = 0 AND EXISTS (SELECT 1 FROM services s WHERE s.service_id = :target AND s.customer_id = invoice_details.customer_id AND COALESCE(s.is_delete,'N') <> 'Y')");
+        $stmt->execute([':svc' => $svcId, ':target' => $svcId, ':inv' => $invId, ':cust' => $custId]);
+        if (!$stmt->rowCount()) throw new InvalidArgumentException('This invoice or service has changed. Refresh the account.');
         echo json_encode(['status' => 'success', 'message' => 'Invoice linked successfully']);
         exit;
     }
     if ($_POST['action'] === 'unlink_invoice') {
         $invId = (int)$_POST['invoice_id'];
         $custId = (int)$_POST['customer_id'];
-        $stmt = $db->prepare("UPDATE invoice_details SET service_id = NULL WHERE invoice_id = :inv AND customer_id = :cust");
-        $stmt->execute([':inv' => $invId, ':cust' => $custId]);
+        $stmt = $db->prepare("UPDATE invoice_details SET service_id = NULL WHERE invoice_id = :inv AND customer_id = :cust AND service_id = :svc AND NOT EXISTS (SELECT 1 FROM consulting c WHERE c.invoice_id = invoice_details.invoice_id AND COALESCE(c.is_delete,'N') <> 'Y')");
+        $stmt->execute([':inv' => $invId, ':cust' => $custId, ':svc' => (int)($_POST['service_id'] ?? 0)]);
+        if (!$stmt->rowCount()) throw new InvalidArgumentException('Review the linked receipts before unlinking this invoice, then refresh the account.');
         echo json_encode(['status' => 'success', 'message' => 'Invoice unlinked successfully']);
         exit;
     }
@@ -46,6 +67,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         echo json_encode(['status' => 'success', 'message' => 'Notes saved']);
         exit;
     }
+    } catch (InvalidArgumentException $ex) {
+        http_response_code(409);
+        echo json_encode(['error' => $ex->getMessage()]);
+        return;
     } catch (Throwable $ex) {
         error_log('Payment action failed: ' . $ex->getMessage());
         http_response_code(500);
@@ -83,13 +108,13 @@ if (isset($_GET['serviceId']) && !empty($_GET['serviceId'])) {
         $consultingTds = isset($_GET['consultingTds']) ? explode('~', $_GET['consultingTds']) : [];
         $consultingShortSettle = isset($_GET['consultingShortSettle']) ? explode('~', $_GET['consultingShortSettle']) : [];
         $consultingBadDebt = isset($_GET['consultingBadDebt']) ? explode('~', $_GET['consultingBadDebt']) : [];
+        $invoiceChoices = explode('~', $_GET['receiptInvoices'] ?? '');
+        $previousChoices = explode('~', $_GET['receiptInvoicePrior'] ?? '');
 
         $auditDate = NULL;
         if (isset($_GET['auditDate']) && !empty($_GET['auditDate'])) {
             $auditDate = date("Y-m-d", strtotime($_GET['auditDate']));
-            $nextservicedate = date("Y-m-d", strtotime($auditDate . '+1 year'));
             if ($_GET['servicetype'] == "RC" || $_GET['servicetype'] == "CA") {
-                $nextservicedate = date("Y-m-d", strtotime($auditDate . '+1 year'));
                 $updateCustomer = "UPDATE customer_details SET certification_date = '" . $auditDate . "' WHERE customer_id = '" . $_GET['customer_id'] . "'";
                 $statement = $db->prepare($updateCustomer);
                 $statement->execute();
@@ -170,6 +195,8 @@ if (isset($_GET['serviceId']) && !empty($_GET['serviceId'])) {
             }
         }
 
+        $savedReceiptIds = [];
+        $invoiceAware = ($_GET['receiptInvoiceMode'] ?? '') == '1';
         for ($i = 0; $i < count($consultingDetails); ++$i) {
             $cDetailVal = trim($consultingDetails[$i]);
             $tdsVal = isset($consultingTds[$i]) && $consultingTds[$i] !== '' ? $consultingTds[$i] : '0';
@@ -177,6 +204,38 @@ if (isset($_GET['serviceId']) && !empty($_GET['serviceId'])) {
             $badVal = isset($consultingBadDebt[$i]) && $consultingBadDebt[$i] !== '' ? $consultingBadDebt[$i] : '0';
 
             if ($cDetailVal != '' || (isset($consultingPayment[$i]) && $consultingPayment[$i] > 0) || (float)$tdsVal > 0 || (float)$shortVal > 0 || (float)$badVal > 0) {
+                $receiptId = (int)($consultingrowid[$i] ?? 0);
+                $choice = $invoiceChoices[$i] ?? '';
+                $deleting = $receiptId && in_array($receiptId, $consultingDeleteRows);
+                $prior = null;
+                $lock = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+                if ($receiptId && $invoiceAware) {
+                    $existing = $db->prepare('SELECT * FROM consulting WHERE consulting_id = ? AND service_id = ?' . $lock);
+                    $existing->execute([$receiptId, $_GET['serviceId']]);
+                    $prior = $existing->fetch(PDO::FETCH_ASSOC);
+                    if (!$prior || strtoupper($prior['is_delete'] ?? 'N') === 'Y') throw new InvalidArgumentException('Receipt changed. Refresh the account.');
+                }
+                $hasPayment = (float)$consultingPayment[$i] || (float)$tdsVal || (float)$shortVal || (float)$badVal;
+                if ($invoiceAware && !$receiptId && !$hasPayment && $cDetailVal === 'Payment' && !(float)$consultingAmount[$i]
+                    && empty($consultingDepositDate[$i]) && empty($consultingChequeDetails[$i]) && empty($consultingBankAcccountNo[$i])) continue;
+                if (!$deleting && $choice !== '') {
+                    if (!paymentCanManageLinks() || empty($_SESSION['service_flow_csrf']) || !hash_equals($_SESSION['service_flow_csrf'], $_GET['receiptInvoiceToken'] ?? '')) {
+                        throw new InvalidArgumentException('Refresh the account with payment editing access.');
+                    }
+                    if (!ctype_digit($choice)) throw new InvalidArgumentException('Invalid receipt invoice.');
+                    if ($receiptId && (!$prior || (int)$prior['invoice_id'] !== (int)($previousChoices[$i] ?? 0))) {
+                        throw new InvalidArgumentException('This receipt assignment has changed. Refresh the account.');
+                    }
+                    if ((int)$choice > 0) {
+                        $check = $db->prepare("SELECT invoice_id FROM invoice_details WHERE invoice_id = ? AND service_id = ? AND customer_id = ? AND is_deleted = 'No'" . $lock);
+                        $check->execute([$choice, $_GET['serviceId'], $_GET['customer_id']]);
+                        if (!$check->fetchColumn()) throw new InvalidArgumentException('Choose an active invoice from this service.');
+                    }
+                }
+                $hadPayment = $prior && ((float)$prior['consulting_payment_received'] || (float)$prior['tds_deducted'] || (float)$prior['short_settle'] || (float)$prior['bad_debt']);
+                if ($invoiceAware && !$hadPayment && !$deleting && $hasPayment && !(int)($choice === '' ? ($prior['invoice_id'] ?? 0) : $choice)) {
+                    throw new InvalidArgumentException('Choose the invoice for the new receipt.');
+                }
                 if ($cDetailVal == '') {
                     $cDetailVal = 'Payment';
                 }
@@ -230,7 +289,13 @@ if (isset($_GET['serviceId']) && !empty($_GET['serviceId'])) {
                     $statement->bindParam(':bankAccount', $consultingBankAcccountNo[$i]);
                     $statement->bindParam(':balance', $consultingBalance);
                     $statement->execute();
+                    $receiptId = (int)$db->lastInsertId();
                 }
+                if (!$deleting && $choice !== '') {
+                    $assign = $db->prepare('UPDATE consulting SET invoice_id = ? WHERE consulting_id = ? AND service_id = ?');
+                    $assign->execute([(int)$choice, $receiptId, $_GET['serviceId']]);
+                }
+                if (!$deleting) $savedReceiptIds[$i] = $receiptId;
             }
         }
 
@@ -288,6 +353,7 @@ if (isset($_GET['serviceId']) && !empty($_GET['serviceId'])) {
         $statement->bindParam(':service', $_GET['serviceId']);
         $statement->execute();
         $serviceStatus = $statement->fetch();
+        $serviceStatus['overview_dates'] = serviceAuditMilestones($auditDate);
 
         $cbid = "SELECT * FROM certification_body WHERE service_id = :service ORDER BY certification_id ";
         $statement = $db->prepare($cbid);
@@ -302,7 +368,11 @@ if (isset($_GET['serviceId']) && !empty($_GET['serviceId'])) {
         $consultingIds = $statement->fetchAll();
 
         $db->commit();
-        echo json_encode(array($serviceStatus, $cbIds, $consultingIds));
+        echo json_encode(array($serviceStatus, $cbIds, $consultingIds, (object)$savedReceiptIds));
+    } catch (InvalidArgumentException $ex) {
+        if ($db->inTransaction()) $db->rollBack();
+        http_response_code(422);
+        echo json_encode(['error' => $ex->getMessage()]);
     } catch (Throwable $ex) {
         if ($db->inTransaction()) $db->rollBack();
         error_log('Service update failed: ' . $ex->getMessage());
@@ -341,9 +411,7 @@ if (isset($_GET['serviceId']) && !empty($_GET['serviceId'])) {
         $auditDate = NULL;
         if (isset($_GET['auditDate']) && !empty($_GET['auditDate'])) {
             $auditDate = date("Y-m-d", strtotime($_GET['auditDate']));
-            $nextservicedate = date("Y-m-d", strtotime($auditDate . '+1 year'));
             if ($_GET['servicetype'] == "RC" || $_GET['servicetype'] == "CA") {
-                $nextservicedate = date("Y-m-d", strtotime($auditDate . '+1 year'));
                 $updateCustomer = "UPDATE customer_details SET certification_date = '" . $auditDate . "' WHERE customer_id = '" . $_GET['customer_id'] . "'";
                 $statement = $db->prepare($updateCustomer);
                 $statement->execute();
@@ -499,6 +567,7 @@ if (isset($_GET['serviceId']) && !empty($_GET['serviceId'])) {
         $statement->bindParam(':service', $serviceid);
         $statement->execute();
         $serviceStatus = $statement->fetch();
+        $serviceStatus['overview_dates'] = serviceAuditMilestones($auditDate);
 
         $cbid = "SELECT * FROM certification_body WHERE service_id = :service ORDER BY certification_id ";
         $statement = $db->prepare($cbid);

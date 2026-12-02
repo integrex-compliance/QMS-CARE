@@ -64,6 +64,24 @@ if (isset($_POST['invoiceCustomerId'])) {
     $customerId = $_POST['invoiceEditCustomerId'];
 }
 $customerDetails = "SELECT * FROM customer_details WHERE customer_id = :customer_id";
+$serviceId = null;
+if (!empty($_POST['invoiceEditId'])) {
+    // The account and invoice-list editors both edit the same document.
+    // Its service is managed by the link action, independently of the form.
+    $db->beginTransaction();
+    $current = $db->prepare('SELECT customer_id, service_id FROM invoice_details WHERE invoice_id = ? FOR UPDATE');
+    $current->execute([$_POST['invoiceEditId']]);
+    $storedInvoice = $current->fetch(PDO::FETCH_ASSOC);
+    if (!$storedInvoice || ($storedInvoice['service_id'] && (string)$storedInvoice['customer_id'] !== (string)$customerId)) {
+        $db->rollBack(); http_response_code(409); exit('Review the invoice service before changing the customer.');
+    }
+} else {
+    require_once __DIR__ . '/payment_schema.php';
+    $serviceId = (int)($_POST['invoiceServiceId'] ?? 0);
+    if (!$serviceId || !in_array($serviceId, array_column(paymentInvoiceServices($db, $customerId), 'service_id'))) {
+        http_response_code(422); exit('Choose an active service belonging to this customer.');
+    }
+}
 $statement = $db->prepare($customerDetails);
 $statement->bindParam(":customer_id", $customerId);
 $statement->execute();
@@ -184,18 +202,10 @@ if (isset($_POST['invoiceEditId']) && !empty($_POST['invoiceEditId'])) {
 
     $invoiceid = $_POST['invoiceEditId'];
     $newInvoice = $_POST['invoiceEditNo'];
-    $serviceId = null;
-    if (isset($_POST['invoiceEditServiceId']) && !empty($_POST['invoiceEditServiceId'])) {
-        $serviceId = (int)$_POST['invoiceEditServiceId'];
-    } else if (isset($_POST['invoiceServiceId']) && !empty($_POST['invoiceServiceId'])) {
-        $serviceId = (int)$_POST['invoiceServiceId'];
-    }
-
-    $invoiceUpdate = "UPDATE invoice_details SET customer_id = :customerId, service_id = :serviceId, customer_name = :customerName, invoice_date = :invoicedate, net_price = :netprice, service_tax = :servicetax, total_amount = :amount, svc_desc = :invsvc, svc_amount = :svcamt,tax_type = :taxtype  WHERE invoice_id = :id";
+    $invoiceUpdate = "UPDATE invoice_details SET customer_id = :customerId, customer_name = :customerName, invoice_date = :invoicedate, net_price = :netprice, service_tax = :servicetax, total_amount = :amount, svc_desc = :invsvc, svc_amount = :svcamt,tax_type = :taxtype  WHERE invoice_id = :id";
     $statement = $db->prepare($invoiceUpdate);
     $statement->bindParam(':id', $_POST['invoiceEditId']);
     $statement->bindParam(':customerId', $customerId);
-    $statement->bindParam(':serviceId', $serviceId);
     $statement->bindParam(':customerName', $customerName);
     $invoiceDate = date("Y-m-d", strtotime($quotation_date));
     $statement->bindParam(':invoicedate', $invoiceDate);
@@ -211,6 +221,7 @@ if (isset($_POST['invoiceEditId']) && !empty($_POST['invoiceEditId'])) {
     $statement = $db->prepare($deleteInvoiceService);
     $statement->bindParam(':id', $invoiceid);
     $statement->execute();
+    $db->commit();
     if ($service_tax == 0) {
         $ST = "NA";
     } else {
@@ -263,10 +274,6 @@ if (isset($_POST['invoiceEditId']) && !empty($_POST['invoiceEditId'])) {
         }
     }
 
-    $serviceId = null;
-    if (isset($_POST['invoiceServiceId']) && !empty($_POST['invoiceServiceId'])) {
-        $serviceId = (int)$_POST['invoiceServiceId'];
-    }
 
     $invoiceDetails = "INSERT INTO invoice_details (firm_id, customer_id, service_id, customer_name, invoice_no, invoice_date, net_price, service_tax, total_amount, svc_desc, svc_amount, tax_type) VALUES "
             . "(:firmid, :customer_id, :service_id, :customer_name, :invoiceno, :invoicedate, :netprice, :servicetax, :amount, :invsvc, :svcamt, :taxtype)";

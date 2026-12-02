@@ -1,7 +1,17 @@
 <?php
-// Keep the overview's date record stable as more stages are added.
-usort($stageFlows, function ($a, $b) { return $a['id'] <=> $b['id']; });
+// Keep the saved next-stage selection on its original flow record.
+$stageDates = [];
+usort($stageFlows, function ($a, $b) { return $b['service_id'] <=> $a['service_id']; });
 $firstFlow = $stageFlows[0];
+$overviewDates = serviceAuditMilestones(null);
+foreach ($stageFlows as $flow) {
+    if ($flow['id'] < $firstFlow['id']) $firstFlow = $flow;
+    $dates = serviceAuditMilestones($flow['audit_date']);
+    $stageDates[] = ['service_id' => (int)$flow['service_id'], 'dates' => $dates];
+    if ($overviewDates['certification_date'] === '' && $dates['certification_date'] !== '') {
+        $overviewDates = $dates;
+    }
+}
 $allowedFlowStages = $serviceStagesByName[$serviceName] ?? [];
 $groupHeadingId = 'flow-group-' . (int)$firstFlow['id'];
 ?>

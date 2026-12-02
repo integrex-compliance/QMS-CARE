@@ -507,7 +507,7 @@ if (data[0]['tax_type'] === "CGST_SGST") {
         });
 
         // Toggle External Party Payment Section
-        $(document.body).on('click', '.cb-header, .payment-dotted-divider', function (e) {
+        $(document.body).on('click', '.cb-header', function (e) {
             // Ignore click if user clicked on action buttons inside header (MS, Add External Party Row)
             if ($(e.target).closest('.header-actions, .cbAddLink, .cbAddLinkForAdmin, .btn, a, button').length) {
                 return;
@@ -517,17 +517,14 @@ if (data[0]['tax_type'] === "CGST_SGST") {
             var $body = $card.find('.cb-content-body');
             var $header = $card.find('.cb-header');
             var $indicator = $header.find('.cb-collapse-indicator');
-            var $divIndicator = $parentBlock.find('.divider-collapse-indicator');
             var $tableCard = $card.find('.compact-table-card');
 
             $body.slideToggle(180, function () {
                 if ($body.is(':visible')) {
                     $indicator.removeClass('fa-chevron-down').addClass('fa-chevron-up');
-                    $divIndicator.removeClass('fa-chevron-down').addClass('fa-chevron-up');
                     $tableCard.removeClass('is-collapsed');
                 } else {
                     $indicator.removeClass('fa-chevron-up').addClass('fa-chevron-down');
-                    $divIndicator.removeClass('fa-chevron-up').addClass('fa-chevron-down');
                     $tableCard.addClass('is-collapsed');
                 }
             });
@@ -538,12 +535,10 @@ if (data[0]['tax_type'] === "CGST_SGST") {
             var $parentBlock = $(this).closest('.servicebox-data, .servicebox');
             var $body = $parentBlock.find('.cb-content-body');
             var $indicator = $parentBlock.find('.cb-collapse-indicator');
-            var $divIndicator = $parentBlock.find('.divider-collapse-indicator');
             var $tableCard = $parentBlock.find('.cb-payment-block .compact-table-card');
             if (!$body.is(':visible')) {
                 $body.slideDown(150);
                 $indicator.removeClass('fa-chevron-down').addClass('fa-chevron-up');
-                $divIndicator.removeClass('fa-chevron-down').addClass('fa-chevron-up');
                 $tableCard.removeClass('is-collapsed');
             }
         });
@@ -957,6 +952,11 @@ if (data[0]['tax_type'] === "CGST_SGST") {
                     consultingRowArray.push($(this).val());
                 }
             });
+            var $receiptSelects = $('#consulting_tbody_' + rowId + ' .receipt-invoice-select');
+            var receiptInvoices = $receiptSelects.map(function () {
+                var saved = $(this).closest('tr').find('.consulting-row-id').val();
+                return !saved || this.dataset.changed ? this.value : '';
+            }).get().join('~');
             var consultingrowId = consultingRowArray.join("~");
 
             var deleteCB = [];
@@ -980,7 +980,7 @@ if (data[0]['tax_type'] === "CGST_SGST") {
             var consultant = $('.consultant-list[data-row-id="' + rowId + '"]').val();
             var auditType = $('.audit-type[data-row-id="' + rowId + '"]').val();
             var auditor = $('.auditor-list[data-row-id="' + rowId + '"]').val();
-            var auditdate = $('.audit-date[data-row-id="' + rowId + '"]').val();
+            var auditdate = $('input[name="audit-date"][data-row-id="' + rowId + '"]').val();
             var serviceaddto = $('.add-to-service[data-row-id="' + rowId + '"]').val();
             var handelBy = $('.handel-by[data-row-id="' + rowId + '"]').val();
             var customerId = $('.customer_id[data-row-id="' + rowId + '"]').val() || "<?php echo isset($_GET['customerid']) ? $_GET['customerid'] : ''; ?>";
@@ -1027,6 +1027,10 @@ if (data[0]['tax_type'] === "CGST_SGST") {
                     consultingBankAcccountNo: consultingBankAcccountNo,
                     consultingBalance: consultingBalance,
                     consultingrows: consultingrowId,
+                    receiptInvoices: receiptInvoices,
+                    receiptInvoiceMode: $receiptSelects.length ? 1 : 0,
+                    receiptInvoicePrior: $receiptSelects.map(function () { return this.dataset.saved || 0; }).get().join('~'),
+                    receiptInvoiceToken: <?php echo json_encode($_SESSION['service_flow_csrf'] ?? ''); ?>,
                     consultingTds: consultingTds,
                     consultingShortSettle: consultingShortSettle,
                     consultingBadDebt: consultingBadDebt,
@@ -1043,6 +1047,15 @@ if (data[0]['tax_type'] === "CGST_SGST") {
                     var savedServiceId = data[0].service_id;
                     $('.service-id[data-row-id="' + rowId + '"]').val(savedServiceId);
                     var $serviceBox = $('#servicebox-data' + rowId);
+                    var $overview = $serviceBox.closest('.service-flow-section').find('.service-flow-dates');
+                    var stageDates = $overview.data('stageDates') || [];
+                    var savedStage = stageDates.find(function (stage) { return stage.service_id === Number(savedServiceId); });
+                    if (savedStage) {
+                        savedStage.dates = data[0].overview_dates;
+                        var datedStage = stageDates.find(function (stage) { return stage.dates.certification_date !== ''; });
+                        $overview.find('[data-column="certification_date"]').val(datedStage ? datedStage.dates.certification_date : '');
+                        $overview.find('[data-column="next_service_date"]').val(datedStage ? datedStage.dates.next_service_date : '');
+                    }
                     $serviceBox.find('.issueCert, .serviceInvoiceBtn').attr('data-service', savedServiceId).data('service', savedServiceId);
                     $serviceBox.find('.serviceInvoiceBtn').attr('data-servicename', serviceType).attr('data-firm', consultingFirm);
                     var $pill = $('.auto-save-status-pill[data-row-id="' + rowId + '"]');
@@ -1065,9 +1078,16 @@ if (data[0]['tax_type'] === "CGST_SGST") {
                     if (data && data[2] && data[2].length > 0) {
                         var $conRows = $('#servicebox-data' + rowId).find('.consulting-row-id');
                         $conRows.each(function (idx) {
-                            if (data[2][idx]) {
-                                $(this).val(data[2][idx]['consulting_id']);
-                                $(this).closest('tr').find('.consultingDeleteIcon').attr('data-id', data[2][idx]['consulting_id']);
+                            var savedId = data[3] ? data[3][idx] : (data[2][idx] || {}).consulting_id;
+                            var record = data[2].find(function (row) { return String(row.consulting_id) === String(savedId); });
+                            if (record) {
+                                $(this).val(savedId);
+                                var select = $(this).closest('tr').find('.receipt-invoice-select')[0];
+                                if (select) {
+                                    select.dataset.saved = String(record.invoice_id || 0);
+                                    if (select.value === select.dataset.saved) delete select.dataset.changed;
+                                }
+                                $(this).closest('tr').find('.consultingDeleteIcon').attr('data-id', savedId);
                             }
                         });
                     }
@@ -1118,9 +1138,12 @@ if (data[0]['tax_type'] === "CGST_SGST") {
 
             // 1. Sum Invoicing Gross Total from invoices in left table
             var invGrossTotal = 0;
+            var dueByInvoice = {};
+            var needsInvoice = false;
             $card.find('.inv-data-row').each(function () {
                 var amt = parseFloat($(this).attr('data-gross-amt')) || 0;
                 invGrossTotal += amt;
+                dueByInvoice[$(this).attr('data-invoice-id')] = Math.round(100 * amt);
             });
             $card.find('.invoicing-gross-total-field').val(invGrossTotal.toFixed(2));
 
@@ -1150,6 +1173,11 @@ if (data[0]['tax_type'] === "CGST_SGST") {
                     badTotal += bVal;
                 }
 
+                var cleared = Math.round(100 * (rcv + tds + sVal + bVal));
+                var invoice = $tr.find('.receipt-invoice-select').val();
+                if (cleared && Object.prototype.hasOwnProperty.call(dueByInvoice, invoice)) dueByInvoice[invoice] -= cleared;
+                else if (cleared) needsInvoice = true;
+
                 // Visual styling on Payment Received input
                 var $rcvInput = $tr.find('.consultingPaymentReceived');
                 if ($rcvInput.length && rcv > 0 && !$tr.hasClass('row-is-loss') && !$tr.hasClass('row-is-short')) {
@@ -1164,6 +1192,10 @@ if (data[0]['tax_type'] === "CGST_SGST") {
             });
 
             // Update footer totals
+            $card.find('.inv-data-row').each(function () {
+                var due = dueByInvoice[this.dataset.invoiceId];
+                $(this).find('.invoice-due').text((due < 0 ? 'Excess ₹' : 'Due ₹') + formatCurr(Math.abs(due) / 100));
+            });
             $card.find('.val-received-total').text(formatCurr(rcvTotal));
             $card.find('.val-tds-total').text(formatCurr(tdsTotal));
             $card.find('.val-short-total').text(formatCurr(shortTotal));
@@ -1173,7 +1205,7 @@ if (data[0]['tax_type'] === "CGST_SGST") {
             var diff = targetAmt - effectiveCleared;
             var balance = Math.max(0, diff);
             var excess = effectiveCleared > targetAmt ? (effectiveCleared - targetAmt) : 0;
-            var isMatched = (targetAmt > 0 && Math.abs(diff) < 0.01);
+            var isMatched = targetAmt > 0 && !needsInvoice && Object.values(dueByInvoice).every(function (due) { return due === 0; });
 
             // Toggle green card styling & invoicing checkmark strictly when Invoicing Gross Total == Cleared/Received Amount
             $card.removeClass('is-matched is-excess has-due');
@@ -1198,6 +1230,9 @@ if (data[0]['tax_type'] === "CGST_SGST") {
             if (isMatched) {
                 $matchHeader.html('<span style="color: #166534; font-weight: 700; font-size: 11.5px; margin-left: 4px; display: inline-flex; align-items: center; gap: 3px;"><i class="fa fa-check-circle"></i> MATCHED</span>');
                 $statusChip.html('<span class="badge" style="background:#dcfce7; border:1px solid #86efac; color:#166534; font-weight:700; font-size:10.5px; padding:2px 7px; border-radius:6px;"><i class="fa fa-check-circle"></i> MATCHED: ₹0.00</span>');
+            } else if (needsInvoice || (targetAmt > 0 && Math.abs(diff) < 0.01)) {
+                $matchHeader.text('Review invoice allocation');
+                $statusChip.text('Review invoice allocation');
             } else if (targetAmt > 0 && balance > 0) {
                 $matchHeader.html('<span style="color: #dc2626; font-weight: 600; font-size: 11px; margin-left: 4px; display: inline-flex; align-items: center; gap: 3px;"><i class="fa fa-exclamation-circle"></i> DUE: ₹' + formatCurr(balance) + '</span>');
                 $statusChip.html('<span class="badge" style="background:#fee2e2; border:1px solid #fca5a5; color:#991b1b; font-weight:700; font-size:10.5px; padding:2px 7px; border-radius:6px;"><i class="fa fa-exclamation-circle"></i> BALANCE DUE: ₹' + formatCurr(balance) + '</span>');
@@ -1281,6 +1316,7 @@ if (data[0]['tax_type'] === "CGST_SGST") {
         $('.invoiceBtn').click(function () {
             $('.invoiceCustomerId').val($(this).attr('data-customer'));
             $('.invoiceServiceId').val('');
+            $('.invoice-service-picker').show();
             $('#serviceInvoiceBadge').hide();
             $('#invoiceModal').modal("show");
         });
@@ -1290,6 +1326,12 @@ if (data[0]['tax_type'] === "CGST_SGST") {
             var serviceId = $(this).attr('data-service');
             var serviceName = $(this).attr('data-servicename');
             var firmName = $(this).attr('data-firm');
+            if (!Number(serviceId)) { showToast('Save the service before issuing an invoice.', 'info', 'Invoice'); return; }
+            var $serviceChoice = $('#invoiceServiceId');
+            if (!$serviceChoice.find('option[value="' + Number(serviceId) + '"]').length) {
+                $serviceChoice.append(new Option(serviceName + ' #' + serviceId, serviceId));
+            }
+            $('.invoice-service-picker').hide();
 
             $('.invoiceCustomerId').val(customerId);
             $('.invoiceServiceId').val(serviceId);
@@ -1835,6 +1877,10 @@ if (data[0]['tax_type'] === "CGST_SGST") {
                     '<td style="text-align:center;"><a href="javascript:void(0)" class="consultingRowDelete"><i class="fa fa-close" aria-hidden="true"></i></a></td>' +
                     '</tr>';
                 var $appended = $(newRow).appendTo($tbody);
+                var $choice = $tbody.find('.receipt-invoice-select').first().clone();
+                $choice.find('optgroup').remove();
+                $choice.removeAttr('data-changed').attr('data-saved', '0').val($choice.find('option').length === 2 ? $choice.find('option').last().val() : '0');
+                $appended.find('td').first().append($choice);
                 $appended.find('.consultingDepositDate').datepicker({ dateFormat: 'dd.mm.yy' });
                 $tmpConsultCount = $tmpConsultCount + 1;
                 return;
@@ -1891,6 +1937,10 @@ if (data[0]['tax_type'] === "CGST_SGST") {
                     '<td style="text-align:center;"><a href="javascript:void(0)" class="cbRowDelete"><i class="fa fa-close" aria-hidden="true"></i></a></td>' +
                     '</tr>';
                 var $appended = $(newRow).appendTo($tbody);
+                var $choice = $tbody.find('.receipt-invoice-select').first().clone();
+                $choice.find('optgroup').remove();
+                $choice.removeAttr('data-changed').attr('data-saved', '0').val($choice.find('option').length === 2 ? $choice.find('option').last().val() : '0');
+                $appended.find('td').first().append($choice);
                 $appended.find('.depositDate').datepicker({ dateFormat: 'dd.mm.yy' });
                 $tmpCbCount = $tmpCbCount + 1;
                 return;
@@ -1947,6 +1997,10 @@ if (data[0]['tax_type'] === "CGST_SGST") {
                     '<td style="text-align:center;"><a href="javascript:void(0)" class="cbRowDelete"><i class="fa fa-close" aria-hidden="true"></i></a></td>' +
                     '</tr>';
                 var $appended = $(newRow).appendTo($tbody);
+                var $choice = $tbody.find('.receipt-invoice-select').first().clone();
+                $choice.find('optgroup').remove();
+                $choice.removeAttr('data-changed').attr('data-saved', '0').val($choice.find('option').length === 2 ? $choice.find('option').last().val() : '0');
+                $appended.find('td').first().append($choice);
                 $appended.find('.depositDate').datepicker({ dateFormat: 'dd.mm.yy' });
                 $tmpCbCount = $tmpCbCount + 1;
                 return;
@@ -2144,9 +2198,6 @@ if (data[0]['tax_type'] === "CGST_SGST") {
                                                     </div>\n\
                                                 </div>\n\
                                             </div>\n\
-                                            <div class="payment-dotted-divider" style="cursor: pointer;" title="Click to toggle External Party Payment">\n\
-                                                <span class="divider-label"><i class="fa fa-university" style="color: #1e293b;"></i> External Party Payment <i class="fa fa-chevron-down divider-collapse-indicator" style="font-size: 8.5px; margin-left: 3px;"></i></span>\n\
-                                            </div>\n\
                                             <div class="compact-payment-block cb-payment-block">\n\
                                                 <div class="compact-table-card is-collapsed">\n\
                                                     <div class="compact-table-header cb-header" style="cursor: pointer;" title="Click to collapse / expand External Party Payment section">\n\
@@ -2303,6 +2354,36 @@ if (data[0]['tax_type'] === "CGST_SGST") {
 //        });
 
 
+        function showReceiptLinks($card, open) {
+            $card.toggleClass('show-receipt-links', open);
+            $card.find('.btn-receipt-links').attr('aria-expanded', String(open));
+        }
+
+        $(document).on('click', '.btn-receipt-links', function () {
+            var $card = $(this).closest('.service-payment-system-card');
+            showReceiptLinks($card, !$card.hasClass('show-receipt-links'));
+        });
+
+        function revealRequiredInvoice($row) {
+            var $choice = $row.find('.receipt-invoice-select');
+            if (!$row.find('.consulting-row-id').val() && $choice.val() === '0' && $choice.children('option').length > 1) {
+                showReceiptLinks($row.closest('.service-payment-system-card'), true);
+            }
+        }
+
+        $(document).on('focusin', '.compact-payment-receipt-table input:not([readonly])', function () {
+            revealRequiredInvoice($(this).closest('tr'));
+        });
+
+        function addReceiptInvoiceChoice($row, $tbody) {
+            var $choice = $tbody.find('.receipt-invoice-select').first().clone();
+            $choice.find('optgroup').remove();
+            var $options = $choice.children('option');
+            $choice.removeAttr('data-changed').attr('data-saved', '0').val($options.length === 2 ? $options.last().val() : '0');
+            $row.find('td').first().append($choice);
+            revealRequiredInvoice($row);
+        }
+
         // Add regular payment row matching Image 2
         $(document).on('click', '.btn-add-payment-row', function (e) {
             e.preventDefault();
@@ -2345,8 +2426,38 @@ if (data[0]['tax_type'] === "CGST_SGST") {
                 '<input type="hidden" data-row-id="' + serviceId + '" class="consulting-row-id" name="consulting-row-id" value="">' +
             '</tr>';
             var $appended = $(newRow).appendTo($tbody);
+            addReceiptInvoiceChoice($appended, $tbody);
             $appended.find('.datepicker').datepicker({ dateFormat: 'dd.mm.yy' });
             $appended.find('.consultingPaymentReceived').focus();
+        });
+
+        $(document).on('change', '.receipt-invoice-select', function () {
+            var select = this;
+            if (select.value.indexOf('move-') === 0) {
+                var target = select.value.slice(5);
+                var label = select.options[select.selectedIndex].text;
+                select.value = select.dataset.saved;
+                if (Object.keys(autoSaveTimers).length || Object.keys(serviceSavesInFlight).length) {
+                    showToast('Wait for the current save, then select the destination again.', 'info', 'Payment'); return;
+                }
+                if (!confirm('Move this entire receipt row, including its agreed amount and adjustments, to ' + label + '?')) return;
+                select.disabled = true;
+                var $row = $(select).closest('tr');
+                $.post('addService.php', {
+                    action: 'move_receipt', customer_id: <?php echo (int)($_GET['customerid'] ?? 0); ?>,
+                    receipt_id: $row.find('.consulting-row-id').val(), service_id: $row.find('.consultingPaymentReceived').attr('data-row-id'),
+                    invoice_id: target, previous_invoice: select.dataset.saved,
+                    csrf: <?php echo json_encode($_SESSION['service_flow_csrf'] ?? ''); ?>
+                }, function () { location.reload(); }, 'json').fail(function (xhr) {
+                    select.disabled = false;
+                    showToast((xhr.responseJSON || {}).error || 'Unable to move receipt.', 'error', 'Payment');
+                });
+                return;
+            }
+            this.dataset.changed = '1';
+            var serviceId = $(this).closest('tr').find('.consultingPaymentReceived').attr('data-row-id');
+            recalcServicePayment(serviceId);
+            autoSaveService(serviceId, 100);
         });
 
         // Add Loss / Bad Debt row
@@ -2394,6 +2505,7 @@ if (data[0]['tax_type'] === "CGST_SGST") {
                     '<input type="hidden" data-row-id="' + serviceId + '" class="consulting-row-id" name="consulting-row-id" value="">' +
                 '</tr>';
                 var $appended = $(newRow).appendTo($tbody);
+                addReceiptInvoiceChoice($appended, $tbody);
                 $appended.find('.datepicker').datepicker({ dateFormat: 'dd.mm.yy' });
                 recalcServicePayment(serviceId);
                 autoSaveService(serviceId, 100);
@@ -2445,6 +2557,7 @@ if (data[0]['tax_type'] === "CGST_SGST") {
                     '<input type="hidden" data-row-id="' + serviceId + '" class="consulting-row-id" name="consulting-row-id" value="">' +
                 '</tr>';
                 var $appended = $(newRow).appendTo($tbody);
+                addReceiptInvoiceChoice($appended, $tbody);
                 $appended.find('.datepicker').datepicker({ dateFormat: 'dd.mm.yy' });
                 recalcServicePayment(serviceId);
                 autoSaveService(serviceId, 100);
@@ -2452,6 +2565,18 @@ if (data[0]['tax_type'] === "CGST_SGST") {
         });
 
         // Link unassigned invoice to service
+        $(document).on('click', '.reconcile-payment-history', function () {
+            var button = this;
+            button.disabled = true;
+            $.post('addService.php', {
+                action: 'reconcile_history', customer_id: <?php echo (int)($_GET['customerid'] ?? 0); ?>,
+                csrf: <?php echo json_encode($_SESSION['service_flow_csrf'] ?? ''); ?>,
+                snapshot: button.dataset.snapshot
+            }, function () { location.reload(); }, 'json').fail(function (xhr) {
+                button.disabled = false;
+                showToast((xhr.responseJSON || {}).error || 'Refresh the account and try again.', 'error', 'Payment');
+            });
+        });
         $(document).on('click', '.linkInvoiceAction', function (e) {
             e.preventDefault();
             var invoiceId = $(this).data('invoice-id');
@@ -2460,13 +2585,14 @@ if (data[0]['tax_type'] === "CGST_SGST") {
 
             $.post('addService.php', {
                 action: 'link_invoice',
+                csrf: <?php echo json_encode($_SESSION['service_flow_csrf'] ?? ''); ?>,
                 invoice_id: invoiceId,
                 service_id: serviceId,
                 customer_id: customerId
             }, function (res) {
                 showToast("Invoice linked to service successfully!", "success", "Invoice Linked");
                 setTimeout(function () { location.reload(); }, 500);
-            }, 'json');
+            }, 'json').fail(function (xhr) { showToast((xhr.responseJSON || {}).error || 'Refresh the account and try again.', 'error', 'Invoice link'); });
         });
 
         // Unlink invoice from service
@@ -2478,12 +2604,14 @@ if (data[0]['tax_type'] === "CGST_SGST") {
 
             $.post('addService.php', {
                 action: 'unlink_invoice',
+                csrf: <?php echo json_encode($_SESSION['service_flow_csrf'] ?? ''); ?>,
+                service_id: $(this).data('service-id'),
                 invoice_id: invoiceId,
                 customer_id: customerId
             }, function (res) {
                 showToast("Invoice unlinked successfully.", "info", "Unlinked");
                 setTimeout(function () { location.reload(); }, 500);
-            }, 'json');
+            }, 'json').fail(function (xhr) { showToast((xhr.responseJSON || {}).error || 'Refresh the account and try again.', 'error', 'Invoice link'); });
         });
 
         // Auto-save service notes with debounce

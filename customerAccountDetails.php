@@ -3,6 +3,7 @@
     include_once './header.php';
     include_once './dbConnect.php';
     require_once __DIR__ . '/payment_schema.php';
+    require_once __DIR__ . '/legacy_invoice_reconciliation.php';
     try {
         ensurePaymentSchema($db);
     } catch (Throwable $ex) {
@@ -14,12 +15,15 @@
     require_once './client_ledger.php';
     ensureCustomerServiceFlow($db);
     $serviceStagesByName = serviceTypeStageMap($db);
+    if (empty($_SESSION['service_flow_csrf'])) $_SESSION['service_flow_csrf'] = bin2hex(random_bytes(32));
     include './customerScripting.php';
     if (ctype_digit((string)($_GET['customerid'] ?? '')) && (int)$_GET['customerid'] > 0) {
         assignLegacyCustomerServices($db, $_GET['customerid']);
     }
-    if (empty($_SESSION['service_flow_csrf'])) $_SESSION['service_flow_csrf'] = bin2hex(random_bytes(32));
-    $flowStmt = $db->prepare('SELECT f.*, s.service_type AS current_stage FROM customer_service_flow f LEFT JOIN services s ON s.service_id = f.service_id AND s.customer_id = f.customer_id WHERE f.customer_id = ? ORDER BY f.id');
+    $flowStmt = $db->prepare("SELECT f.id, f.service_id, f.service_name, f.next_service_type, s.service_type AS current_stage, s.audit_date,
+        (f.active = 1 AND s.service_id IS NOT NULL AND COALESCE(s.is_delete, 'N') <> 'Y') AS active
+        FROM customer_service_flow f LEFT JOIN services s ON s.service_id = f.service_id AND s.customer_id = f.customer_id
+        WHERE f.customer_id = ? ORDER BY f.id");
     $flowStmt->execute([$_GET['customerid'] ?? '']);
     $customerFlows = sortCustomerServiceFlows($flowStmt->fetchAll(PDO::FETCH_ASSOC));
     $flowByService = [];
@@ -35,6 +39,11 @@
         #wrapper input[type="number"]::-webkit-inner-spin-button,
         #wrapper input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
         .compact-invoicing-table { width: 100%; min-width: 0; }
+        .receipt-invoice-select { width: 100%; min-width: 0; margin-top: 3px; font-size: 11px; color: #334155; }
+        .service-payment-system-card:not(.show-receipt-links) .receipt-invoice-select,
+        .service-payment-system-card:not(.show-receipt-links) .invoice-due { display: none; }
+        .service-payment-system-card.show-receipt-links .compact-payment-receipt-table { table-layout: fixed; }
+        .btn-receipt-links[aria-expanded="true"] { color: #1e40af; background: #eff6ff; }
         .invoice-firm-name { font-size: 11px; font-weight: 600; color: #334155; line-height: 1.35; overflow-wrap: anywhere; }
     </style>
     <?php
@@ -72,14 +81,14 @@
             $statement->execute();
             $certList = $statement->fetchAll();
 
-            $consultingListCount = "SELECT count(*) as totalconsulting FROM consulting  WHERE service_id = :serviceid";
+            $consultingListCount = "SELECT count(*) as totalconsulting FROM consulting WHERE service_id = :serviceid AND COALESCE(is_delete,'N') <> 'Y'";
             $statement = $db->prepare($consultingListCount);
             $statement->bindParam(':serviceid', $serviceId);
             $statement->execute();
             $consultingsListCount = $statement->fetch();
 
 //            echo $consultingsListCount['totalconsulting'];
-            $consultList = "SELECT * FROM consulting  WHERE service_id = :serviceid";
+            $consultList = "SELECT * FROM consulting WHERE service_id = :serviceid AND COALESCE(is_delete,'N') <> 'Y' ORDER BY consulting_id";
             $statement = $db->prepare($consultList);
             $statement->bindParam(':serviceid', $serviceId);
             $statement->execute();
@@ -124,25 +133,12 @@
                 $consultTotalBadDebt = 0;
                 if (!empty($consultingList)) {
                     foreach ($consultingList as $conItem) {
-                        $cDec = (isset($conItem['consulting_amount_decided']) && is_numeric($conItem['consulting_amount_decided'])) ? (float)$conItem['consulting_amount_decided'] : 0;
-                        $cRcv = (isset($conItem['consulting_payment_received']) && is_numeric($conItem['consulting_payment_received'])) ? (float)$conItem['consulting_payment_received'] : 0;
-                        $cTds = (isset($conItem['tds_deducted']) && is_numeric($conItem['tds_deducted'])) ? (float)$conItem['tds_deducted'] : 0;
-                        $cShort = (isset($conItem['short_settle']) && is_numeric($conItem['short_settle'])) ? (float)$conItem['short_settle'] : 0;
-                        $cBad = (isset($conItem['bad_debt']) && is_numeric($conItem['bad_debt'])) ? (float)$conItem['bad_debt'] : 0;
-
-                        $cLabel = isset($conItem['consulting_fees']) ? strtolower(trim($conItem['consulting_fees'])) : '';
-                        if (stripos($cLabel, 'tds') !== false && $cTds == 0) {
-                            $cTds = $cRcv > 0 ? $cRcv : $cDec;
-                            $cRcv = 0;
-                        }
-                        if (stripos($cLabel, 'loss') !== false && $cBad == 0) {
-                            $cBad = $cRcv > 0 ? $cRcv : $cDec;
-                            $cRcv = 0;
-                        }
-                        if (stripos($cLabel, 'short') !== false && $cShort == 0) {
-                            $cShort = $cRcv > 0 ? $cRcv : $cDec;
-                            $cRcv = 0;
-                        }
+                        $payment = legacyInvoicePayment($conItem);
+                        $cDec = (legacyInvoiceMoney($conItem['consulting_amount_decided'] ?? '') ?? 0) / 100;
+                        $cRcv = $payment['cash'] / 100;
+                        $cTds = $payment['tds'] / 100;
+                        $cShort = $payment['short'] / 100;
+                        $cBad = $payment['loss'] / 100;
 
                         $consultTotalDecided += $cDec;
                         $consultTotalReceived += $cRcv;
@@ -217,6 +213,12 @@
             $unassignedStmt->bindParam(':customer', $_GET["customerid"]);
             $unassignedStmt->execute();
             $unassignedInvoices = $unassignedStmt->fetchAll(PDO::FETCH_ASSOC);
+            if (paymentCanManageLinks()) {
+                $history = legacyLinkReport(loadLegacyInvoiceData($db, $_GET['customerid']), $_GET['customerid']);
+                $newServiceLinks = $history['plan']['summary']['auto_link'] ?? 0;
+                $newReceiptLinks = count($history['receipt_links']);
+                $historyByInvoice = array_column($history['plan']['rows'], 'status', 'invoice_id');
+            }
         } catch (Exception $ex) {
             echo $ex;
         }
@@ -475,6 +477,9 @@
                                 <div class="col-xs-12">
                                     <p id="client-ledger-status" class="text-muted" role="status" style="margin: 8px 0;"></p>
                                     <?php include __DIR__ . '/include/client_ledger_view.php'; ?>
+                                    <?php if (!empty($newServiceLinks) || !empty($newReceiptLinks)) { ?>
+                                        <button type="button" class="btn btn-default reconcile-payment-history" data-snapshot="<?php echo $history['snapshot_sha256']; ?>">Link historical records (<?php echo $newServiceLinks; ?> invoices, <?php echo $newReceiptLinks; ?> receipts)</button>
+                                    <?php } ?>
                                 </div>
                             </div>
                             <?php } ?>
@@ -590,7 +595,7 @@
                 $statement->execute();
                 $certList = $statement->fetchAll();
 
-                $consultingListCount = "SELECT count(*) as totalconsulting FROM consulting  WHERE service_id = :serviceid";
+                $consultingListCount = "SELECT count(*) as totalconsulting FROM consulting WHERE service_id = :serviceid AND COALESCE(is_delete,'N') <> 'Y'";
                 $statement = $db->prepare($consultingListCount);
                 $statement->bindParam(':serviceid', $serviceId);
                 $statement->execute();
@@ -598,7 +603,7 @@
 
 //            echo $consultingsListCount['totalconsulting'];
 
-                $consultList = "SELECT * FROM consulting  WHERE service_id = :serviceid";
+                $consultList = "SELECT * FROM consulting WHERE service_id = :serviceid AND COALESCE(is_delete,'N') <> 'Y' ORDER BY consulting_id";
                 $statement = $db->prepare($consultList);
                 $statement->bindParam(':serviceid', $serviceId);
                 $statement->execute();
@@ -643,25 +648,12 @@
                 $consultTotalBadDebt = 0;
                 if (!empty($consultingList)) {
                     foreach ($consultingList as $conItem) {
-                        $cDec = (isset($conItem['consulting_amount_decided']) && is_numeric($conItem['consulting_amount_decided'])) ? (float)$conItem['consulting_amount_decided'] : 0;
-                        $cRcv = (isset($conItem['consulting_payment_received']) && is_numeric($conItem['consulting_payment_received'])) ? (float)$conItem['consulting_payment_received'] : 0;
-                        $cTds = (isset($conItem['tds_deducted']) && is_numeric($conItem['tds_deducted'])) ? (float)$conItem['tds_deducted'] : 0;
-                        $cShort = (isset($conItem['short_settle']) && is_numeric($conItem['short_settle'])) ? (float)$conItem['short_settle'] : 0;
-                        $cBad = (isset($conItem['bad_debt']) && is_numeric($conItem['bad_debt'])) ? (float)$conItem['bad_debt'] : 0;
-
-                        $cLabel = isset($conItem['consulting_fees']) ? strtolower(trim($conItem['consulting_fees'])) : '';
-                        if (stripos($cLabel, 'tds') !== false && $cTds == 0) {
-                            $cTds = $cRcv > 0 ? $cRcv : $cDec;
-                            $cRcv = 0;
-                        }
-                        if (stripos($cLabel, 'loss') !== false && $cBad == 0) {
-                            $cBad = $cRcv > 0 ? $cRcv : $cDec;
-                            $cRcv = 0;
-                        }
-                        if (stripos($cLabel, 'short') !== false && $cShort == 0) {
-                            $cShort = $cRcv > 0 ? $cRcv : $cDec;
-                            $cRcv = 0;
-                        }
+                        $payment = legacyInvoicePayment($conItem);
+                        $cDec = (legacyInvoiceMoney($conItem['consulting_amount_decided'] ?? '') ?? 0) / 100;
+                        $cRcv = $payment['cash'] / 100;
+                        $cTds = $payment['tds'] / 100;
+                        $cShort = $payment['short'] / 100;
+                        $cBad = $payment['loss'] / 100;
 
                         $consultTotalDecided += $cDec;
                         $consultTotalReceived += $cRcv;
@@ -675,7 +667,20 @@
                 $paymentDiff = $targetAmount - $effectiveCleared;
                 $paymentBalance = max(0, $paymentDiff);
                 $paymentExcess = ($effectiveCleared > $targetAmount) ? ($effectiveCleared - $targetAmount) : 0;
-                $isMatched = ($targetAmount > 0 && abs($paymentDiff) < 0.01);
+                $otherInvoices = array_filter($giveninvoices, function ($inv) use ($serviceId) {
+                    return !empty($inv['linked_service_type']) && (int)$inv['service_id'] !== (int)$serviceId;
+                });
+                $invoiceDue = [];
+                foreach ($currentServiceInvoices as $inv) $invoiceDue[$inv['invoice_id']] = (int)round($inv['total_amount'] * 100);
+                $needsInvoice = false;
+                foreach ($consultingList as $receipt) {
+                    $cleared = legacyInvoicePayment($receipt)['cleared'];
+                    if (!$cleared) continue;
+                    $id = $receipt['invoice_id'] ?? 0;
+                    if (isset($invoiceDue[$id])) $invoiceDue[$id] -= $cleared;
+                    else $needsInvoice = true;
+                }
+                $isMatched = $targetAmount > 0 && !$needsInvoice && !array_filter($invoiceDue);
                 $consultInvoiceBalance = $paymentBalance;
 
                 $svcTotalDecided = $cbTotalDecided + $consultTotalDecided;
@@ -1046,6 +1051,7 @@
                                                                             <a href="javascript:void(0)" class="linkInvoiceAction" data-invoice-id="<?php echo $uInv['invoice_id']; ?>" data-service-id="<?php echo $serviceId; ?>" data-customer-id="<?php echo htmlspecialchars($_GET['customerid']); ?>" style="display: flex; justify-content: space-between; padding: 4px 10px;">
                                                                                 <span><strong><?php echo htmlspecialchars($uInv['firm_abbrevation'] . '/' . $uInv['invoice_no']); ?></strong> (<?php echo simpleDateConversion($uInv['invoice_date']); ?>)</span>
                                                                                 <span style="font-weight: 600; color: #0f172a; margin-left: 6px;">₹<?php echo number_format((float)$uInv['total_amount'], 2); ?></span>
+                                                                            <small><?php echo htmlspecialchars($uInv['svc_desc'], ENT_QUOTES, 'UTF-8'); ?></small>
                                                                             </a>
                                                                         </li>
                                                                     <?php } ?>
@@ -1084,7 +1090,7 @@
                                                                     $invNet = (float)$sInv['net_price'];
                                                                     $invGross = (float)$sInv['total_amount'];
                                                                     ?>
-                                                                    <tr class="inv-data-row" data-gross-amt="<?php echo $invGross; ?>">
+                                                                    <tr class="inv-data-row" data-invoice-id="<?php echo (int)$sInv['invoice_id']; ?>" data-gross-amt="<?php echo $invGross; ?>">
                                                                         <td style="padding: 2px 4px; border: none;">
                                                                             <div class="invoice-firm-name"><?php echo htmlspecialchars(trim((string)($sInv['firm_name'] ?? '')) ?: 'Firm unavailable', ENT_QUOTES, 'UTF-8'); ?></div>
                                                                         </td>
@@ -1097,7 +1103,7 @@
                                                                                 <a class="editInvoice" data-id="<?php echo $sInv['invoice_id']; ?>" data-firm="<?php echo $sInv['firm_id']; ?>" data-customer="<?php echo $sInv['customer_id']; ?>" title="Edit Invoice" style="cursor: pointer;">
                                                                                     <i class="fa fa-pencil-square-o" style="color: #2563eb; font-size: 11px;"></i>
                                                                                 </a>
-                                                                                <a href="javascript:void(0)" class="unlinkInvoiceAction" data-invoice-id="<?php echo $sInv['invoice_id']; ?>" data-customer-id="<?php echo $sInv['customer_id']; ?>" title="Unlink from this service" style="cursor: pointer;">
+                                                                                <a href="javascript:void(0)" class="unlinkInvoiceAction" data-service-id="<?php echo (int)$serviceId; ?>" data-invoice-id="<?php echo $sInv['invoice_id']; ?>" data-customer-id="<?php echo $sInv['customer_id']; ?>" title="Unlink from this service" style="cursor: pointer;">
                                                                                     <i class="fa fa-chain-broken" style="color: #94a3b8; font-size: 9.5px;"></i>
                                                                                 </a>
                                                                             </span>
@@ -1116,6 +1122,9 @@
                                                                             <div class="inv-cell-box inv-gross-box" style="border: 1px solid #86efac; border-radius: 4px; padding: 1px 6px; font-size: 11px; text-align: right; color: #166534; background: #f0fdf4; font-weight: 700;">
                                                                                 <?php echo number_format($invGross, 2, '.', ''); ?>
                                                                             </div>
+                                                                            <?php $due = $invoiceDue[$sInv['invoice_id']]; ?>
+                                                                            <small class="invoice-due"><?php echo ($due < 0 ? 'Excess ' : 'Due ') . '&#8377;' . number_format(abs($due) / 100, 2); ?></small>
+                                                                            <?php if (($historyByInvoice[$sInv['invoice_id']] ?? '') === 'linked_review') { ?><small class="text-warning">Review service link</small><?php } ?>
                                                                         </td>
                                                                     </tr>
                                                                 <?php }
@@ -1154,6 +1163,8 @@
                                                                 <span style="color: #166534; font-weight: 700; font-size: 11.5px; margin-left: 4px; display: inline-flex; align-items: center; gap: 3px;">
                                                                     <i class="fa fa-check-circle"></i> MATCHED
                                                                 </span>
+                                                            <?php } elseif ($needsInvoice || ($targetAmount > 0 && abs($paymentDiff) < 0.01)) { ?>
+                                                                <span class="text-warning">Review invoice allocation</span>
                                                             <?php } elseif ($targetAmount > 0 && $paymentBalance > 0) { ?>
                                                                 <span style="color: #dc2626; font-weight: 600; font-size: 11px; margin-left: 4px; display: inline-flex; align-items: center; gap: 3px;">
                                                                     <i class="fa fa-exclamation-circle"></i> DUE: ₹<?php echo number_format($paymentBalance, 2); ?>
@@ -1167,6 +1178,7 @@
                                                     </div>
 
                                                     <div style="display: flex; align-items: center; gap: 4px;">
+                                                        <button type="button" class="btn btn-xs btn-default btn-receipt-links" aria-label="Receipt invoice links" title="Receipt invoice links" aria-expanded="false" aria-controls="consulting_table_<?php echo (int)$serviceId; ?>"><i class="fa fa-link" aria-hidden="true"></i></button>
                                                         <button type="button" class="btn btn-xs btn-add-adj" data-service-id="<?php echo $serviceId; ?>" title="Add Short Settle / Adjustment" style="font-size: 10px; font-weight: 700; color: #64748b; border: 1px solid #cbd5e1; background: #ffffff; border-radius: 4px; padding: 1px 6px;">
                                                             (-+)
                                                         </button>
@@ -1196,28 +1208,15 @@
                                                             <?php
                                                             if (!empty($consultingList) && count($consultingList) > 0) {
                                                                 foreach ($consultingList as $consult) {
-                                                                    $cDec = (isset($consult['consulting_amount_decided']) && is_numeric($consult['consulting_amount_decided'])) ? (float)$consult['consulting_amount_decided'] : 0;
-                                                                    $cRcv = (isset($consult['consulting_payment_received']) && is_numeric($consult['consulting_payment_received'])) ? (float)$consult['consulting_payment_received'] : 0;
-                                                                    $cTds = (isset($consult['tds_deducted']) && is_numeric($consult['tds_deducted'])) ? (float)$consult['tds_deducted'] : 0;
-                                                                    $cShort = (isset($consult['short_settle']) && is_numeric($consult['short_settle'])) ? (float)$consult['short_settle'] : 0;
-                                                                    $cBad = (isset($consult['bad_debt']) && is_numeric($consult['bad_debt'])) ? (float)$consult['bad_debt'] : 0;
-
-                                                                    $cLabel = isset($consult['consulting_fees']) ? trim($consult['consulting_fees']) : 'Payment';
-                                                                    $cLabelLower = strtolower($cLabel);
-                                                                    if (stripos($cLabelLower, 'tds') !== false && $cTds == 0) {
-                                                                        $cTds = $cRcv > 0 ? $cRcv : $cDec;
-                                                                        $cRcv = 0;
-                                                                    }
-                                                                    if (stripos($cLabelLower, 'loss') !== false && $cBad == 0) {
-                                                                        $cBad = $cRcv > 0 ? $cRcv : $cDec;
-                                                                        $cRcv = 0;
-                                                                    }
-                                                                    if (stripos($cLabelLower, 'short') !== false && $cShort == 0) {
-                                                                        $cShort = $cRcv > 0 ? $cRcv : $cDec;
-                                                                        $cRcv = 0;
-                                                                    }
-                                                                    $isLossRow = ($cBad > 0 || stripos($cLabelLower, 'loss') !== false);
-                                                                    $isShortRow = ($cShort > 0 || stripos($cLabelLower, 'short') !== false);
+                                                                    $payment = legacyInvoicePayment($consult);
+                                                                    $cDec = (legacyInvoiceMoney($consult['consulting_amount_decided'] ?? '') ?? 0) / 100;
+                                                                    $cRcv = $payment['cash'] / 100;
+                                                                    $cTds = $payment['tds'] / 100;
+                                                                    $cShort = $payment['short'] / 100;
+                                                                    $cBad = $payment['loss'] / 100;
+                                                                    $cLabel = trim($consult['consulting_fees'] ?? 'Payment');
+                                                                    $isLossRow = $cBad > 0 && !$cRcv && !$cTds && !$cShort;
+                                                                    $isShortRow = $cShort > 0 && !$cRcv && !$cTds && !$cBad;
                                                                     $rowBg = $isLossRow ? 'background: #fff1f2;' : ($isShortRow ? 'background: #faf5ff;' : '');
                                                                     ?>
                                                                     <tr class="consulting_subsection previousConsultingData <?php echo $isLossRow ? 'row-is-loss' : ($isShortRow ? 'row-is-short' : ''); ?>" style="<?php echo $rowBg; ?>">
@@ -1236,6 +1235,7 @@
                                                                                     <?php } ?>
                                                                                 <?php } ?>
                                                                             </div>
+                                                                        <?php echo receiptInvoiceSelect($currentServiceInvoices ?? [], $consult['invoice_id'] ?? 0, $fieldAccess, $otherInvoices ?? []); ?>
                                                                         </td>
                                                                         <td style="padding: 2px 4px; border: none;">
                                                                             <div class="table-edit-control">
@@ -1285,7 +1285,8 @@
                                                                         <div class="table-edit-control payment-input-wrap">
                                                                             <input type="number" step="0.01" data-row-id="<?php echo $serviceId; ?>" class="consultingPaymentReceived form-control" name="consultingPaymentReceived" value="" placeholder="0.00" <?php echo $fieldAccess ?> style="height: 23px; font-size: 11px; font-weight: 700; text-align: right; border: 1px solid #cbd5e1; border-radius: 4px; padding: 1px 6px;" />
                                                                         </div>
-                                                                    </td>
+                                                                    <?php echo receiptInvoiceSelect($currentServiceInvoices ?? [], (count($currentServiceInvoices ?? []) === 1 ? $currentServiceInvoices[0]['invoice_id'] : 0), $fieldAccess); ?>
+                                                                        </td>
                                                                     <td style="padding: 2px 4px; border: none;">
                                                                         <div class="table-edit-control">
                                                                             <input type="number" step="0.01" data-row-id="<?php echo $serviceId; ?>" class="consultingTdsDeducted form-control" name="consultingTdsDeducted" value="" placeholder="" <?php echo $fieldAccess ?> style="height: 23px; font-size: 11px; font-weight: 600; text-align: right; border: 1px solid #cbd5e1; border-radius: 4px; padding: 1px 6px;" />
@@ -1342,7 +1343,9 @@
                                                             <span class="badge" style="background:#dcfce7; border:1px solid #86efac; color:#166534; font-weight:700; font-size:10.5px; padding:2px 7px; border-radius:6px;">
                                                                 <i class="fa fa-check-circle"></i> MATCHED: ₹0.00
                                                             </span>
-                                                        <?php } elseif ($targetAmount > 0 && $paymentBalance > 0) { ?>
+                                                        <?php } elseif ($needsInvoice || ($targetAmount > 0 && abs($paymentDiff) < 0.01)) { ?>
+                                                                <span class="text-warning">Review invoice allocation</span>
+                                                            <?php } elseif ($targetAmount > 0 && $paymentBalance > 0) { ?>
                                                             <span class="badge" style="background:#fee2e2; border:1px solid #fca5a5; color:#991b1b; font-weight:700; font-size:10.5px; padding:2px 7px; border-radius:6px;">
                                                                 <i class="fa fa-exclamation-circle"></i> BALANCE DUE: ₹<?php echo number_format($paymentBalance, 2); ?>
                                                             </span>
@@ -1373,10 +1376,6 @@
                                         </div>
                                     </div>
                                 </div>
-                            </div>
-<!-- DOTTED SEPARATOR LINE BETWEEN CONSULTING AND CB -->
-                            <div class="payment-dotted-divider" style="cursor: pointer;" title="Click to toggle External Party Payment">
-                                <span class="divider-label"><i class="fa fa-university" style="color: #1e293b;"></i> External Party Payment <i class="fa fa-chevron-down divider-collapse-indicator" style="font-size: 8.5px; margin-left: 3px;"></i></span>
                             </div>
 
                             <!-- SECTION 2: CERTIFICATION BODY (CB) PAYMENTS -->
@@ -3024,37 +3023,6 @@ table.compact-payment-table.service_details tbody td {
     background: #fef2f2 !important;
     border-color: #fca5a5 !important;
     cursor: default !important;
-}
-
-/* DOTTED SEPARATOR LINE BETWEEN CONSULTING AND CB */
-.payment-dotted-divider {
-    display: flex !important;
-    align-items: center !important;
-    text-align: center !important;
-    margin: 6px 0 5px 0 !important;
-    position: relative !important;
-}
-.payment-dotted-divider::before,
-.payment-dotted-divider::after {
-    content: '' !important;
-    flex: 1 !important;
-    border-bottom: 1.5px dashed #cbd5e1 !important;
-}
-.payment-dotted-divider .divider-label {
-    padding: 2px 10px !important;
-    background: #f1f5f9 !important;
-    color: #334155 !important;
-    font-size: 10px !important;
-    font-weight: 600 !important;
-    text-transform: uppercase !important;
-    letter-spacing: 0.04em !important;
-    border-radius: 12px !important;
-    border: 1px dashed #cbd5e1 !important;
-    margin: 0 8px !important;
-    display: inline-flex !important;
-    align-items: center !important;
-    gap: 4px !important;
-    line-height: 16px !important;
 }
 
 /* ULTRA-COMPACT SUMMARY PANELS & HORIZONTAL MINI KPI STRIPS */

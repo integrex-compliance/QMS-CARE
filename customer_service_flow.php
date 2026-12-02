@@ -100,6 +100,19 @@ function groupCustomerStageServices(array $services, array $flows) {
     return $ordered;
 }
 
+function serviceAuditMilestones($auditDate) {
+    $date = DateTimeImmutable::createFromFormat('!Y-m-d', $auditDate ?? '');
+    if (!$date || $date->format('Y-m-d') !== $auditDate || $auditDate === '0000-00-00') {
+        return ['certification_date' => '', 'next_service_date' => ''];
+    }
+    $targetMonth = $date->modify('first day of this month')->modify('+11 months');
+    $day = min((int)$date->format('j'), (int)$targetMonth->format('t'));
+    return [
+        'certification_date' => $date->format('d.m.Y'),
+        'next_service_date' => $targetMonth->setDate((int)$targetMonth->format('Y'), (int)$targetMonth->format('n'), $day)->format('d.m.Y')
+    ];
+}
+
 function serviceFlowDate($value) {
     if ($value === '') return null;
     $date = DateTime::createFromFormat('!d.m.Y', $value);

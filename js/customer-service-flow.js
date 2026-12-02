@@ -104,9 +104,8 @@
                         if (!$group.length) $group = $incoming;
                         else {
                             var $dates = $group.find('.service-flow-dates'), $newDates = $incoming.find('.service-flow-dates');
-                            if ($dates.attr('data-flow-id') !== $newDates.attr('data-flow-id')) $dates.replaceWith($newDates);
+                            $dates.replaceWith($newDates);
                             refreshStageChoices($group.find('.flow-current-stage'), $incoming.find('.flow-current-stage'));
-                            refreshStageChoices($group.find('select.flow-milestone'), $incoming.find('select.flow-milestone'));
                         }
                         $section.prepend($group.removeClass('is-flow-hidden').css('display', ''));
                     });
@@ -242,16 +241,13 @@
                 finishStage();
             });
         });
-        $(document).on('focus', '.flow-milestone:not([readonly])', function () {
-            if ($(this).attr('data-column') !== 'next_service_type' && !$(this).hasClass('hasDatepicker')) $(this).datepicker({dateFormat: 'dd.mm.yy', changeMonth: true, changeYear: true, yearRange: '-100:+100'});
-        });
         $(document).on('change', '.flow-milestone:not([readonly])', function () {
             var $input = $(this), id = $input.attr('data-id'), column = $input.attr('data-column'), value = $input.val();
             var $copies = $('.flow-milestone').filter(function () { return $(this).attr('data-id') === id && $(this).attr('data-column') === column; });
             $copies.prop('disabled', true).attr('aria-invalid', 'false');
             request({action: 'dates', id: id, column: column, value: value}).done(function () {
                 $copies.val(value);
-                notify('Service date / stage saved.', 'success');
+                notify('Next service stage saved.', 'success');
             }).fail(function (xhr) {
                 $input.attr('aria-invalid', 'true');
                 notify((xhr.responseJSON || {}).error || 'Could not save. Please retry.', 'error');

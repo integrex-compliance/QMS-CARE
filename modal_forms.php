@@ -221,8 +221,22 @@ $listOfUsers = $statement->fetchAll();
                 <input type="hidden" name="invoiceFirmId" class="invoiceFirmId" id="invoiceFirmId" value="" />
                 <input type="hidden" class="invoiceId" name="invoiceId" value="">
                 <input type="hidden" class="preInvDate" name="preInvDate" value="">
-                <input type="hidden" name="invoiceServiceId" class="invoiceServiceId" id="invoiceServiceId" value="" />
                 <div class="modal-body">
+                    <div class="form-group invoice-service-picker">
+                        <label for="invoiceServiceId">Service and stage</label>
+                        <select name="invoiceServiceId" class="invoiceServiceId form-control" id="invoiceServiceId" required>
+                            <option value="">Choose service</option>
+                            <?php
+                            require_once __DIR__ . '/payment_schema.php';
+                            $invoiceServiceOptions = empty($_GET['customerid']) ? [] : paymentInvoiceServices($db, $_GET['customerid']);
+                            foreach ($invoiceServiceOptions as $option) {
+                                $label = trim(($option['service_name'] ?? '') . ' ' . $option['service_type']) . ' #' . $option['service_id'];
+                                if (!empty($option['audit_date']) && $option['audit_date'] !== '0000-00-00') $label .= ' · ' . $option['audit_date'];
+                            ?>
+                                <option value="<?php echo (int)$option['service_id']; ?>"><?php echo htmlspecialchars($label, ENT_QUOTES, 'UTF-8'); ?></option>
+                            <?php } ?>
+                        </select>
+                    </div>
                     <div id="serviceInvoiceBadge" style="display:none; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; padding: 10px 14px; border-radius: 6px; margin-bottom: 15px; font-size: 13px;"><i class="fa fa-tag" style="color: #3b82f6; margin-right: 6px;"></i><strong>Service-wise Invoice: </strong><span id="serviceInvoiceName" style="font-weight: 700; color: #1d4ed8;"></span></div>
                     <div class="row">
                         <div class="col-sm-6 form-group float-label-control">

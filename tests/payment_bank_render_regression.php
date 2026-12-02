@@ -1,4 +1,6 @@
 <?php
+require_once __DIR__ . '/../legacy_invoice_reconciliation.php';
+require_once __DIR__ . '/../payment_schema.php';
 // Render the actual receipt table with isolated data; no database writes.
 class Utitlity {
     public static function checkForUserAdmin() { return true; }

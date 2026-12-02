@@ -37,18 +37,17 @@ try {
     }
     if (($_POST['action'] ?? '') !== 'dates') throw new InvalidArgumentException('Unknown action.');
     $column = $_POST['column'] ?? '';
-    if (!in_array($column, ['certification_date', 'next_service_date', 'next_service_type'], true)) throw new InvalidArgumentException('Invalid field.');
+    if ($column !== 'next_service_type') throw new InvalidArgumentException('The overview dates come from the latest service audit date.');
     $value = trim($_POST['value'] ?? '');
-    if ($column !== 'next_service_type') $value = serviceFlowDate($value);
-    elseif (strlen($value) > 50) throw new InvalidArgumentException('Stage must be 50 characters or fewer.');
+    if (strlen($value) > 50) throw new InvalidArgumentException('Stage must be 50 characters or fewer.');
     $stmt = $db->prepare('SELECT service_name FROM customer_service_flow WHERE id = ? AND customer_id = ? AND active = 1');
     $stmt->execute([$_POST['id'] ?? '', $cid]);
     $serviceName = $stmt->fetchColumn();
     if (!$serviceName) throw new InvalidArgumentException('Service not found. Refresh the page.');
-    if ($column === 'next_service_type' && $value !== '' && !in_array($value, allowedServiceTypeStages($db, $serviceName), true)) {
+    if ($value !== '' && !in_array($value, allowedServiceTypeStages($db, $serviceName), true)) {
         throw new InvalidArgumentException('Select a stage enabled for this service in Master Creator.');
     }
-    $stmt = $db->prepare("UPDATE customer_service_flow SET $column = ? WHERE id = ? AND customer_id = ? AND active = 1");
+    $stmt = $db->prepare('UPDATE customer_service_flow SET next_service_type = ? WHERE id = ? AND customer_id = ? AND active = 1');
     $stmt->execute([$value, $_POST['id'], $cid]);
     flowReply(200, ['status' => 'success']);
 } catch (InvalidArgumentException $e) {

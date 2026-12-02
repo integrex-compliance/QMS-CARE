@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/legacy_invoice_reconciliation.php';
 // Read-only client ledger. Invoices are supporting documents, not extra charges.
 function clientLedgerMoney($value) {
     return is_numeric($value) ? (int) round((float) $value * 100) : 0;
@@ -25,23 +26,17 @@ function buildClientLedger(array $services, array $consulting, array $certificat
             $amountValue = $row[$isConsulting ? 'consulting_amount_decided' : 'amount_decided'] ?? '';
             $amount = clientLedgerMoney($amountValue);
             $received = clientLedgerMoney($row[$isConsulting ? 'consulting_payment_received' : 'payment_received'] ?? 0);
-            $tds = $isConsulting ? clientLedgerMoney($row['tds_deducted'] ?? 0) : 0;
-            $short = $isConsulting ? clientLedgerMoney($row['short_settle'] ?? 0) : 0;
-            $loss = $isConsulting ? clientLedgerMoney($row['bad_debt'] ?? 0) : 0;
-            // Older adjustment-only rows stored the adjustment in received/decided.
+            $tds = $short = $loss = 0;
             $legacyAdjustment = false;
             if ($isConsulting) {
-                foreach (['tds' => &$tds, 'short' => &$short, 'loss' => &$loss] as $word => &$adjustment) {
-                    if (stripos($label, $word) !== false) {
-                        if ($adjustment === 0) $adjustment = $received !== 0 ? $received : $amount;
-                        $received = 0;
-                        $legacyAdjustment = true;
-                        break;
-                    }
-                }
-                unset($adjustment);
+                $payment = legacyInvoicePayment($row);
+                $received = $payment['cash'];
+                $tds = $payment['tds'];
+                $short = $payment['short'];
+                $loss = $payment['loss'];
+                $amount = $payment['decided'];
+                $legacyAdjustment = !$received && ($tds || $short || $loss) && !$amount;
             }
-            if ($legacyAdjustment) $amount = 0;
             if (!$legacyAdjustment && !is_numeric($amountValue) && ($label !== '' || $received !== 0)) $missingAmounts++;
             $group = &$groups[$id];
             $group['amount'] += $amount;

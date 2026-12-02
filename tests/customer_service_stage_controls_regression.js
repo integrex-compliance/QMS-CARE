@@ -5,7 +5,7 @@ const fs = require('fs');
 const vm = require('vm');
 const source = fs.readFileSync(require('path').join(__dirname, '../js/customer-service-flow.js'), 'utf8');
 const handlerStart = source.indexOf("        $(document).on('change', '.flow-current-stage'");
-const handlerEnd = source.indexOf("        $(document).on('focus', '.flow-milestone", handlerStart);
+const handlerEnd = source.indexOf("        $(document).on('change', '.flow-milestone", handlerStart);
 const helperStart = source.indexOf('        function updateCardStage(');
 const helperEnd = source.indexOf('        function refreshSections(', helperStart);
 assert(handlerStart >= 0 && handlerEnd > handlerStart && helperStart >= 0 && helperEnd > helperStart);

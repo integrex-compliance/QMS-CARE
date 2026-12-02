@@ -24,3 +24,6 @@ dbConnect.php
 .vscode/
 .idea/
 *.sublime-*
+
+# Local financial reconciliation previews (contain client/account evidence).
+/tmp/invoice-reconciliation/
