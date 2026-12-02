@@ -1,0 +1,53 @@
+.dp-page {
+    max-width: 1600px;
+    margin: 0 auto;
+    padding: 82px 26px 40px;
+    color: #243349;
+    font: 14px/1.45 Inter, Arial, sans-serif;
+}
+.dp-heading, .dp-tools, .dp-total, .dp-search, .dp-tabs, .dp-pager {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.dp-heading, .dp-tools { justify-content: space-between; flex-wrap: wrap; }
+.dp-heading h1 { margin: 0; font-size: 27px; font-weight: 700; letter-spacing: -.025em; color: #18283c; }
+.dp-total { align-items: baseline; color: #526478; }
+.dp-total strong { font-size: 24px; color: #18283c; font-variant-numeric: tabular-nums; }
+.dp-tools { margin: 18px 0 22px; padding-bottom: 10px; border-bottom: 1px solid #d6dfe8; }
+.dp-tabs { gap: 4px; }
+.dp-tabs a { border-radius: 5px; padding: 8px 13px; color: #435770; font-weight: 600; }
+.dp-tabs a[aria-current] { background: #223650; color: white; }
+.dp-tabs a:hover, .dp-page a:focus { text-decoration: underline; }
+.dp-search { gap: 0; }
+.dp-search input { width: 215px; height: 35px; border: 1px solid #bccad9; border-radius: 5px 0 0 5px; padding: 6px 10px; background: #fff; color: #18283c; }
+.dp-search button { height: 35px; border: 1px solid #bccad9; border-left: 0; border-radius: 0 5px 5px 0; background: #f5f8fb; padding: 0 11px; }
+.dp-search a { margin-left: 8px; }
+.dp-page section, .dp-review-list { margin: 0 0 20px; border: 1px solid #d6dfe8; background: #fff; border-radius: 8px; scroll-margin-top: 72px; }
+.dp-page h2, .dp-review-list summary { margin: 0; padding: 14px 16px; color: #21364e; font-size: 16px; font-weight: 650; }
+.dp-page h2 small, .dp-review-list small { padding-left: 5px; color: #546980; font-size: 13px; }
+.dp-period { margin: -9px 16px 12px; color: #5a6c80; font-size: 12px; }
+.dp-review-list summary { cursor: pointer; }
+.dp-scroll { overflow-x: auto; }
+.dp-table { width: 100%; border-collapse: collapse; background: white; font-size: 13px; }
+.dp-table th, .dp-table td { padding: 9px 12px; text-align: left; vertical-align: middle; border-top: 1px solid #e1e7ee; }
+.dp-table th { background: #f4f7fa; color: #42566f; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.dp-table tbody tr:hover { background: #f8fafc; }
+.dp-table td:first-child { min-width: 150px; }
+.dp-table td small { display: block; font-size: 11px; color: #66788a; }
+.dp-table .dp-money { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dp-account, .dp-invoice { color: #235a91; }
+.dp-account { font-weight: 600; }
+.dp-invoice, .dp-date { white-space: nowrap; }
+.dp-invoice i { color: #ad4840; margin-right: 3px; }
+.dp-review { color: #79541a; font-size: 12px; }
+.dp-table .dp-empty { text-align: center; padding: 22px; color: #577085; }
+.dp-pager { justify-content: flex-end; padding: 10px 14px; border-top: 1px solid #e1e7ee; font-size: 12px; }
+.dp-pager span { margin-right: auto; color: #53677e; }
+@media (max-width: 760px) {
+    .dp-page { padding: 72px 10px 24px; }
+    .dp-heading h1 { font-size: 22px; }
+    .dp-total strong { font-size: 18px; }
+    .dp-search { width: 100%; }
+    .dp-search input { flex: 1; min-width: 0; }
+}

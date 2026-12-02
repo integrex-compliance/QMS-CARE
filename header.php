@@ -397,6 +397,7 @@ function getFlatDate($inputStr) {
         <?php } ?>
         <?php if (Utitlity::checkForUserFinance() || Utitlity::checkForUserAdmin() || Utitlity::checkForOfficeStaff() || Utitlity::checkForMainAdmin() || Utitlity::checkForUserMarketing() || Utitlity::checkForOfficeBDM()) { ?>
             <li><a href="financeDetails.php" class="animate <?php echo $addFinanceClass ?? '' ?>"><i class="sub_icon fa fa-money"></i><span class="menu-label">Payment Follow Up</span></a></li>
+            <li><a href="duePayment.php" class="animate <?php echo ($pageIdentifier ?? '') === 'Due Payment' ? 'active' : ''; ?>"><i class="sub_icon fa fa-inr"></i><span class="menu-label">Due Payment</span></a></li>
         <?php } if (Utitlity::checkForMainAdmin() || Utitlity::checkForOfficeStaff() || Utitlity::checkForUserAdmin() || Utitlity::checkForUserMarketing() || Utitlity::checkForOfficeBDM()) { ?>
             <li><a href="paymentLoss.php" class="animate <?php echo $payloss ?? '' ?>"><i class="sub_icon fa fa-money"></i><span class="menu-label">Payment Loss</span></a></li>
         <?php } if (Utitlity::checkForMainAdmin() || Utitlity::checkForOfficeStaff() || Utitlity::checkForUserAdmin() || Utitlity::checkForOfficeBDM()) { ?>
@@ -531,6 +532,8 @@ function getFlatDate($inputStr) {
                 <li><a href="workingDetails.php" class="animate <?php echo isset($addWorkingClass) ? $addWorkingClass : '' ?>">WORKING PROJECTS</a></li>
             <?php } if (Utitlity::checkForUserFinance() || Utitlity::checkForUserAdmin() || Utitlity::checkForOfficeStaff() || Utitlity::checkForMainAdmin() || Utitlity::checkForOfficeBDM()) { ?>
                 <li><a href="financeDetails.php" class="animate <?php echo isset($addFinanceClass) ? $addFinanceClass : '' ?>">PAYMENT FOLLOW UP</a></li>
+            <?php } if (Utitlity::checkForUserFinance() || Utitlity::checkForUserAdmin() || Utitlity::checkForOfficeStaff() || Utitlity::checkForMainAdmin() || Utitlity::checkForUserMarketing() || Utitlity::checkForOfficeBDM()) { ?>
+                <li><a href="duePayment.php" class="animate <?php echo ($pageIdentifier ?? '') === 'Due Payment' ? 'active' : ''; ?>">DUE PAYMENT</a></li>
             <?php } if (Utitlity::checkForMainAdmin()) { ?>
                 <li><a href="paymentReceived.php" class="animate <?php echo isset($addPayRcv) ? $addPayRcv : '' ?>">PAYMENT RECEIVED</a></li>
             <?php } if (Utitlity::checkForMainAdmin() || Utitlity::checkForUserAdmin()) { ?>
