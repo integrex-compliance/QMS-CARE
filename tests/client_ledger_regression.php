@@ -21,10 +21,23 @@ $cb = [['service_id' => 1, 'amount_decided' => '500', 'payment_received' => '400
 $invoices = [['total_amount' => '1500', 'is_deleted' => 'NO'], ['total_amount' => '9000', 'is_deleted' => 'Yes']];
 $ledger = buildClientLedger($services, $payments, $cb, $invoices);
 $t = $ledger['totals'];
-ledgerCheck($t['amount'] === 170010, 'Amounts decided must exclude legacy adjustments and deleted records');
-ledgerCheck($t['received'] === 125005, 'Cash receipts must include CB and exclude TDS-only records');
+ledgerCheck($t['amount'] === 120010, 'Amounts decided must exclude legacy adjustments and deleted records');
+ledgerCheck($t['received'] === 85005, 'Cash receipts must exclude CB and exclude TDS-only records');
 ledgerCheck($t['tds'] === 15000 && $t['short'] === 2000 && $t['loss'] === 3000, 'All adjustment types must remain separate');
-ledgerCheck($t['pending'] === 25005 && $t['invoiced'] === 150000, 'Invoice references must not double-count charges');
+ledgerCheck($t['invoiced'] === 150000, 'Only the live invoices count towards the invoice total');
+ledgerCheck($t['pending'] === 150000 - 85005 - 15000 - 2000 - 3000, 'Pending must be what is invoiced and still unpaid');
+ledgerCheck($t['balance'] === 15005 && $t['pending'] !== $t['balance'], 'The decided balance and the invoice balance are different figures');
+
+// Consultancy money and external party money are kept apart.
+$c = $ledger['consulting_totals'];
+$x = $ledger['external_totals'];
+ledgerCheck($c['amount'] === 120010 && $c['received'] === 85005, 'Consultancy totals must hold consultancy money only');
+ledgerCheck($c['tds'] === 15000 && $c['short'] === 2000 && $c['loss'] === 3000, 'Consultancy adjustments stay with the consultancy');
+ledgerCheck($x['amount'] === 50000 && $x['received'] === 40000, 'External party totals must hold external party money only');
+ledgerCheck($x['pending'] === 10000, 'External party balance due is decided minus received');
+ledgerCheck($c['received'] === $t['received'], 'Only consultancy contributes to the client total received');
+ledgerCheck($c['amount'] === $t['amount'], 'Only consultancy contributes to the client total decided');
+
 ledgerCheck($ledger['services'][2]['balance'] === -5000, 'Service advances must remain signed when consolidating');
 ledgerCheck(end($ledger['entries'])['balance'] === $t['balance'], 'Running ledger must reconcile to summary');
 ledgerCheck(end($ledger['entries'])['date'] === '', 'Undated entries must be last');
@@ -33,6 +46,22 @@ ledgerCheck($empty['totals']['pending'] === 0 && !$empty['entries'], 'Empty clie
 $advance = buildClientLedger([$services[0]], [['service_id' => 1, 'consulting_payment_received' => '100.25']], [], []);
 ledgerCheck($advance['totals']['advance'] === 10025 && $advance['totals']['pending'] === 0, 'Advance cannot become negative pending');
 ledgerCheck($advance['missingAmounts'] === 1, 'Incomplete financial data must be visible');
+
+// Every invoice must be able to name the service it belongs to.
+$linked = buildClientLedger($services, $payments, $cb,
+    [['invoice_id' => 7, 'total_amount' => '1500', 'is_deleted' => 'No'], ['invoice_id' => 8, 'total_amount' => '9000', 'is_deleted' => 'Yes']],
+    [7 => ['service_id' => 1, 'label' => 'ISO 9001 · CA', 'suggested' => false]]);
+ledgerCheck(count($linked['invoices']) === 1, 'A deleted invoice is left out of the ledger');
+ledgerCheck($linked['invoices'][0]['service_id'] === 1 && $linked['invoices'][0]['service_label'] === 'ISO 9001 · CA', 'An invoice shows the service it belongs to');
+ledgerCheck($linked['services'][1]['invoice_count'] === 1 && $linked['services'][1]['invoice_total'] === 150000, 'The service carries the invoices raised on it');
+ledgerCheck($linked['services'][1]['due'] === 150000 - 60005 - 15000 - 2000 - 3000, 'The service balance due is invoiced against consultancy receipts and adjustments');
+$unlinked = buildClientLedger($services, $payments, $cb, [['invoice_id' => 9, 'total_amount' => '1500', 'is_deleted' => 'No']]);
+ledgerCheck($unlinked['invoices'][0]['service_id'] === null && $unlinked['invoices'][0]['service_label'] === '', 'An invoice without a service says so');
+
+$suggested = buildClientLedger($services, [], $cb, [['invoice_id' => 10, 'total_amount' => 500]],
+    [10 => ['service_id' => 1, 'label' => 'CA', 'suggested' => true]]);
+ledgerCheck($suggested['services'][1]['invoice_count'] === 1 && $suggested['services'][1]['invoice_total'] === 50000, 'System matches count towards their service');
+ledgerCheck($suggested['unallocated']['count'] === 0 && $suggested['totals']['pending'] === 50000, 'A matched invoice counts once and stays pending until settled');
 
 // Check customer scoping and soft-deletion against a real SQL engine, without production writes.
 $db = new PDO('sqlite::memory:');
@@ -44,5 +73,5 @@ $db->exec("INSERT INTO services VALUES (1, 60, 'CA', '2025-01-01', 'N'), (2, 61,
 $db->exec("INSERT INTO consulting VALUES (1, 100, 20, 'N'), (2, 9999, 9999, 'N'), (1, 9999, 9999, 'Y'), (3, 9999, 9999, 'N')");
 $db->exec("INSERT INTO certification_body VALUES (1, 50, 10, 'N')");
 $scoped = loadClientLedger($db, 60, []);
-ledgerCheck($scoped['totals']['amount'] === 15000 && $scoped['totals']['received'] === 3000, 'Queries must isolate the client and exclude deleted rows/services');
+ledgerCheck($scoped['totals']['amount'] === 10000 && $scoped['totals']['received'] === 2000 && $scoped['external_totals']['received'] === 1000, 'Queries must isolate the client and exclude deleted rows/services');
 echo "PASS: ledger totals, receipt types, adjustments, invoice deduplication, advances, running balances, empty/incomplete data and SQL scoping\n";

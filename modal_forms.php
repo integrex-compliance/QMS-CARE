@@ -241,7 +241,7 @@ $listOfUsers = $statement->fetchAll();
                     <div class="row">
                         <div class="col-sm-6 form-group float-label-control">
                             <label>Consulting Firm</label>
-                            <select class="invoiceconsultingFirmName" id="invoiceconsultingFirmName" name="invoiceconsultingFirmName">
+                            <select class="invoiceconsultingFirmName" id="invoiceconsultingFirmName" name="invoiceconsultingFirmName" required>
                                 <option value="">Select Consulting Firm</option>
                                 <?php foreach ($firmList as $firm) { ?>
                                     <option 
@@ -2672,7 +2672,7 @@ $('body').on('change', 'input[name="taxTypeEdit"]', function () {
             $('#invoiceEditModal').modal("hide");
         });
 
-        $('.invoiceGenerate').click(function (e) {
+        $('#invoiceModal form').on('submit', function (e) {
 //            alert('in');            
 //            alert(validateInvDate());
             if (validateInvDate()) {

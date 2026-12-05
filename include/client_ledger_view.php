@@ -7,47 +7,146 @@ $ledgerDate = function ($value) {
     return $date && $date->format('Y-m-d') === substr((string) $value, 0, 10) ? $date->format('d.m.Y') : '-';
 };
 $ledgerTotals = $clientLedger['totals'];
+$ledgerConsulting = $clientLedger['consulting_totals'];
+$ledgerExternal = $clientLedger['external_totals'];
+$ledgerServices = $clientLedger['services'];
+$ledgerServiceRows = array_values(array_filter($ledgerServices, function ($group) {
+    return $group['amount'] != 0 || $group['received'] != 0 || $group['tds'] != 0 || $group['short'] != 0 || $group['loss'] != 0 || ($group['invoice_count'] ?? 0) > 0;
+}));
+usort($ledgerServiceRows, function ($a, $b) {
+    return ((int) $b['invoice_total'] <=> (int) $a['invoice_total']) ?: strcmp((string) $a['label'], (string) $b['label']);
+});
 ?>
 <div id="client-ledger-content" class="client-ledger">
-    <div class="ledger-heading"><strong><i class="fa fa-book"></i> Client Ledger</strong><span><?php echo $ledgerEscape($customer['company_name'] ?? ''); ?> &middot; All services</span></div>
-    <div class="ledger-columns">
+    <div class="ledger-heading">
+        <div class="ledger-heading-title">
+            <span class="ledger-heading-icon"><i class="fa fa-book" aria-hidden="true"></i></span>
+            <div>
+                <strong>Client Ledger</strong>
+                <span class="ledger-heading-sub"><?php echo $ledgerEscape($customer['company_name'] ?? ''); ?></span>
+            </div>
+        </div>
+        <span class="ledger-scope-pill"><i class="fa fa-th-large" aria-hidden="true"></i> All services</span>
+    </div>
+
     <section class="ledger-invoices" aria-label="Client invoices">
-        <h4 class="ledger-section-title">Invoices <small><?php echo count($clientLedger['invoices']); ?> issued</small></h4>
-        <div class="table-responsive">
-            <table class="table table-bordered table-hover ledger-invoice-table">
-                <thead><tr><th>Invoice No.</th><th>Date</th><th>Amount</th><th>V/E</th></tr></thead>
-                <tbody>
-                <?php foreach ($clientLedger['invoices'] as $invoice) { ?>
-                    <tr>
-                        <td><?php echo $ledgerEscape(($invoice['firm_abbrevation'] ?? '') . '/' . $invoice['invoice_no']); ?>
-                            <details class="ledger-invoice-description"><summary>Details</summary><small><?php echo $ledgerEscape($invoice['firm_name'] ?? ''); ?></small><small><?php echo $ledgerEscape($invoice['svc_desc'] ?? ''); ?></small></details>
-                        </td>
-                        <td class="ledger-invoice-date"><?php echo $ledgerEscape($ledgerDate($invoice['invoice_date'])); ?></td>
-                        <td class="ledger-invoice-amount"><?php echo $ledgerMoney(clientLedgerMoney($invoice['total_amount'])); ?></td>
-                        <td class="ledger-invoice-actions">
-                            <a class="viewInvoice" data-id="<?php echo (int) $invoice['invoice_id']; ?>" data-invoice="<?php echo $ledgerEscape($invoice['invoice_no']); ?>" data-customer="<?php echo (int) $invoice['customer_id']; ?>" title="View invoice PDF" aria-label="View invoice PDF" role="button" tabindex="0"><i class="fa fa-file-pdf-o" aria-hidden="true"></i></a>
-                            <a class="editInvoice" data-id="<?php echo (int) $invoice['invoice_id']; ?>" data-firm="<?php echo (int) $invoice['firm_id']; ?>" data-customer="<?php echo (int) $invoice['customer_id']; ?>" title="Edit invoice" aria-label="Edit invoice" role="button" tabindex="0"><i class="fa fa-pencil-square" aria-hidden="true"></i></a>
-                        </td>
-                    </tr>
-                <?php } ?>
-                <?php if (!$clientLedger['invoices']) { ?><tr><td colspan="4">No invoices issued for this client.</td></tr><?php } ?>
-                </tbody>
-                <tfoot><tr><th colspan="2">Total Invoiced</th><td class="ledger-invoice-amount"><?php echo $ledgerMoney($ledgerTotals['invoiced']); ?></td><td></td></tr></tfoot>
-            </table>
+        <div class="ledger-card">
+            <h4 class="ledger-section-title">
+                <span><i class="fa fa-file-text-o" aria-hidden="true"></i> Invoices</span>
+                <small class="ledger-count-pill"><?php echo count($clientLedger['invoices']); ?> issued</small>
+            </h4>
+            <div class="table-responsive">
+                <table class="table table-hover ledger-invoice-table">
+                    <thead><tr><th>Invoice No.</th><th>Date</th><th class="ledger-invoice-amount">Amount</th><th>Linked Service</th><th class="ledger-invoice-actions-col">Actions</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($clientLedger['invoices'] as $invoice) { ?>
+                        <tr>
+                            <td class="ledger-invoice-no-cell">
+                                <span class="ledger-invoice-no"><?php echo $ledgerEscape(($invoice['firm_abbrevation'] ?? '') . '/' . $invoice['invoice_no']); ?></span>
+                                <details class="ledger-invoice-description"><summary>Details</summary><div class="ledger-invoice-meta">
+                                    <small><?= $ledgerEscape($invoice['firm_name'] ?? '') ?></small>
+                                    <small><?= $ledgerEscape($invoice['svc_desc'] ?? '') ?></small>
+                                </div></details>
+                            </td>
+                            <td class="ledger-invoice-date"><?php echo $ledgerEscape($ledgerDate($invoice['invoice_date'])); ?></td>
+                            <td class="ledger-invoice-amount"><?php echo $ledgerMoney(clientLedgerMoney($invoice['total_amount'])); ?></td>
+                            <td class="ledger-invoice-service">
+                                <?php if (!empty($invoice['service_id'])) { ?>
+                                    <div class="ledger-link-cell is-linked" title="<?= $ledgerEscape($invoice['service_label']) ?> #<?= (int) $invoice['service_id'] ?>">
+                                        <span class="ledger-link-badge"><i class="fa fa-link" aria-hidden="true"></i> Linked</span>
+                                        <span class="ledger-service-name"><?= $ledgerEscape($invoice['service_label']) ?> <small>#<?= (int) $invoice['service_id'] ?></small></span>
+                                    </div>
+                                <?php } else { ?>
+                                    <div class="ledger-link-cell is-unlinked" title="Not linked to any service">
+                                        <span class="ledger-link-badge"><i class="fa fa-unlink" aria-hidden="true"></i> Unlinked</span>
+                                    </div>
+                                <?php } ?>
+                            </td>
+                            <td class="ledger-invoice-actions">
+                                <a class="viewInvoice ledger-action-btn" data-id="<?php echo (int) $invoice['invoice_id']; ?>" data-invoice="<?php echo $ledgerEscape($invoice['invoice_no']); ?>" data-customer="<?php echo (int) $invoice['customer_id']; ?>" title="View invoice PDF" aria-label="View invoice PDF" role="button" tabindex="0"><i class="fa fa-file-pdf-o" aria-hidden="true"></i></a>
+                                <a class="editInvoice ledger-action-btn" data-id="<?php echo (int) $invoice['invoice_id']; ?>" data-firm="<?php echo (int) $invoice['firm_id']; ?>" data-customer="<?php echo (int) $invoice['customer_id']; ?>" title="Edit invoice" aria-label="Edit invoice" role="button" tabindex="0"><i class="fa fa-pencil-square-o" aria-hidden="true"></i></a>
+                            </td>
+                        </tr>
+                    <?php } ?>
+                    <?php if (!$clientLedger['invoices']) { ?><tr><td colspan="5" class="ledger-empty-row">No invoices issued for this client.</td></tr><?php } ?>
+                    </tbody>
+                    <tfoot><tr><th colspan="2">Total Invoiced</th><td class="ledger-invoice-amount"><?php echo $ledgerMoney($ledgerTotals['invoiced']); ?></td><td colspan="2"></td></tr></tfoot>
+                </table>
+            </div>
         </div>
     </section>
+
     <section class="ledger-summary" aria-label="Payment summary">
-    <h4 class="ledger-section-title">Payment Summary</h4>
-    <div class="ledger-kpis">
-        <?php foreach (['amount' => 'Total Amount Decided', 'invoiced' => 'Total Invoiced', 'received' => 'Payment Received', 'pending' => 'Pending Amount', 'advance' => 'Advance / Excess'] as $key => $label) { ?>
-            <div class="ledger-kpi ledger-<?php echo $key; ?>"><span><?php echo $label; ?></span><strong><?php echo $ledgerMoney($ledgerTotals[$key]); ?></strong></div>
-        <?php } ?>
-    </div>
-    <div class="ledger-adjustments">
-        <span>TDS: <strong><?php echo $ledgerMoney($ledgerTotals['tds']); ?></strong></span>
-        <span>Short settlement: <strong><?php echo $ledgerMoney($ledgerTotals['short']); ?></strong></span>
-        <span>Bad debt / loss: <strong><?php echo $ledgerMoney($ledgerTotals['loss']); ?></strong></span>
-    </div>
+        <?php
+        $invoiceAdjustments = $ledgerTotals['tds'] + $ledgerTotals['short'] + $ledgerTotals['loss'];
+        $consultDueClass = $ledgerTotals['pending'] > 0 ? 'is-red' : 'is-dark';
+        $consultExceedClass = $ledgerTotals['advance'] > 0 ? 'is-green' : 'is-dark';
+        $extDueClass = $ledgerExternal['pending'] > 0 ? 'is-red' : 'is-dark';
+        $extExceedClass = $ledgerExternal['advance'] > 0 ? 'is-green' : 'is-dark';
+        ?>
+
+        <div class="ledger-consolidated-card is-consulting">
+            <div class="ledger-bar-header">
+                <span class="ledger-header-left">
+                    <span class="ledger-header-icon"><i class="fa fa-briefcase" aria-hidden="true"></i></span>
+                    <span class="ledger-header-title">SUMMARY - CONSULTANCY</span>
+                </span>
+                <span class="ledger-header-pill">Consultancy Summary</span>
+            </div>
+            <div class="ledger-strip-grid ledger-strip-4">
+                <div class="ledger-strip-cell">
+                    <div class="ledger-strip-label"><i class="fa fa-file-text-o is-blue" aria-hidden="true"></i> INVOICE TOTAL</div>
+                    <div class="ledger-strip-value is-dark"><?php echo $ledgerMoney($ledgerTotals['invoiced']); ?></div>
+                </div>
+                <div class="ledger-strip-cell">
+                    <div class="ledger-strip-label"><i class="fa fa-check-circle is-green" aria-hidden="true"></i> PAYMENT RECEIVED</div>
+                    <div class="ledger-strip-value is-green"><?php echo $ledgerMoney($ledgerTotals['received']); ?></div>
+                </div>
+                <div class="ledger-strip-cell">
+                    <div class="ledger-strip-label"><i class="fa fa-exclamation-circle <?php echo $ledgerTotals['pending'] > 0 ? 'is-red' : 'is-muted'; ?>" aria-hidden="true"></i> DUE AMOUNT</div>
+                    <div class="ledger-strip-value <?php echo $consultDueClass; ?>"><?php echo $ledgerMoney($ledgerTotals['pending']); ?></div>
+                </div>
+                <div class="ledger-strip-cell">
+                    <div class="ledger-strip-label"><i class="fa fa-plus-circle <?php echo $ledgerTotals['advance'] > 0 ? 'is-green' : 'is-muted'; ?>" aria-hidden="true"></i> EXCEED PAYMENT</div>
+                    <div class="ledger-strip-value <?php echo $consultExceedClass; ?>"><?php echo $ledgerMoney($ledgerTotals['advance']); ?></div>
+                </div>
+            </div>
+            <?php if ($invoiceAdjustments > 0) { ?>
+                <div class="ledger-adj-note">
+                    <span>Adjustments applied:</span>
+                    <?php if ($ledgerTotals['tds'] > 0) { ?><span>TDS <strong><?php echo $ledgerMoney($ledgerTotals['tds']); ?></strong></span><?php } ?>
+                    <?php if ($ledgerTotals['short'] > 0) { ?><span>Short settlement <strong><?php echo $ledgerMoney($ledgerTotals['short']); ?></strong></span><?php } ?>
+                    <?php if ($ledgerTotals['loss'] > 0) { ?><span>Bad debt / loss <strong><?php echo $ledgerMoney($ledgerTotals['loss']); ?></strong></span><?php } ?>
+                </div>
+            <?php } ?>
+        </div>
+
+        <div class="ledger-consolidated-card is-external">
+            <div class="ledger-bar-header">
+                <span class="ledger-header-left">
+                    <span class="ledger-header-icon"><i class="fa fa-university" aria-hidden="true"></i></span>
+                    <span class="ledger-header-title">SUMMARY - EXTERNAL PARTY</span>
+                </span>
+                <span class="ledger-header-pill">External Party Summary</span>
+            </div>
+            <div class="ledger-strip-grid ledger-strip-4">
+                <div class="ledger-strip-cell">
+                    <div class="ledger-strip-label"><i class="fa fa-university is-purple" aria-hidden="true"></i> TOTAL AMOUNT</div>
+                    <div class="ledger-strip-value is-dark"><?php echo $ledgerMoney($ledgerExternal['amount']); ?></div>
+                </div>
+                <div class="ledger-strip-cell">
+                    <div class="ledger-strip-label"><i class="fa fa-check-circle is-green" aria-hidden="true"></i> PAYMENT RECEIVED</div>
+                    <div class="ledger-strip-value is-green"><?php echo $ledgerMoney($ledgerExternal['received']); ?></div>
+                </div>
+                <div class="ledger-strip-cell">
+                    <div class="ledger-strip-label"><i class="fa fa-exclamation-circle <?php echo $ledgerExternal['pending'] > 0 ? 'is-red' : 'is-muted'; ?>" aria-hidden="true"></i> DUE AMOUNT</div>
+                    <div class="ledger-strip-value <?php echo $extDueClass; ?>"><?php echo $ledgerMoney($ledgerExternal['pending']); ?></div>
+                </div>
+                <div class="ledger-strip-cell">
+                    <div class="ledger-strip-label"><i class="fa fa-plus-circle <?php echo $ledgerExternal['advance'] > 0 ? 'is-green' : 'is-muted'; ?>" aria-hidden="true"></i> EXCEED PAYMENT</div>
+                    <div class="ledger-strip-value <?php echo $extExceedClass; ?>"><?php echo $ledgerMoney($ledgerExternal['advance']); ?></div>
+                </div>
+            </div>
+        </div>
     </section>
-    </div>
 </div>

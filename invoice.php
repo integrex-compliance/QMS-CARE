@@ -86,6 +86,11 @@ $statement = $db->prepare($customerDetails);
 $statement->bindParam(":customer_id", $customerId);
 $statement->execute();
 $customer = $statement->fetch();
+if (!$customer) {
+    if ($db->inTransaction()) $db->rollBack();
+    http_response_code(422);
+    exit('Choose an existing customer for the invoice.');
+}
 $customerName = $customer['company_name'];
 $customName = explode("(", $customerName);
 $customerAddress = $customer['company_address'];
@@ -103,7 +108,6 @@ $micr_no = "";
 $firmEmail = "";
 $firmAddress = "";
 $firmContact = "";
-$ST = "";
 $serviceRow = '';
 
 if (isset($_POST['invoiceDt'])) {
@@ -116,10 +120,9 @@ if (isset($_POST['invoiceNo'])) {
     $quotation_no = $_POST['invoiceNo'];
 }
 
-$net_price = "";
-$service_tax = "";
+$net_price = 0.0;
+$service_tax = 0.0;
 $tax_type = "";
-$total_amt = 0;
 
 if (isset($_POST['netPrice'])) {
     $net_price = round((float) $_POST['netPrice'], 2);
@@ -135,12 +138,11 @@ if (isset($_POST['taxTypeEdit'])) {
 }
 if (isset($_POST['serviceTax'])) {
     $service_tax = round((float) $_POST['serviceTax'], 2);
-    $total_amt = round($net_price + $service_tax, 2);
 }
 if (isset($_POST['serviceTaxEdit'])) {
     $service_tax = round((float) $_POST['serviceTaxEdit'], 2);
-    $total_amt = round($net_price + $service_tax, 2);
 }
+$total_amt = round($net_price + $service_tax, 2);
 
 //echo $_POST['invoiceFirmId'];
 if (isset($_POST['invoiceconsultingFirmName']) && !empty($_POST['invoiceconsultingFirmName']))
@@ -153,6 +155,11 @@ $statement = $db->prepare($sql);
 $statement->bindParam(":firm_id", $firm_id);
 $statement->execute();
 $firmDetails = $statement->fetch();
+if (!$firmDetails) {
+    if ($db->inTransaction()) $db->rollBack();
+    http_response_code(422);
+    exit('Choose an existing consulting firm before generating the invoice.');
+}
 
 $firmName = $firmDetails['firm_name'];
 $firmLogo = $firmDetails['firm_logo'];
@@ -222,11 +229,6 @@ if (isset($_POST['invoiceEditId']) && !empty($_POST['invoiceEditId'])) {
     $statement->bindParam(':id', $invoiceid);
     $statement->execute();
     $db->commit();
-    if ($service_tax == 0) {
-        $ST = "NA";
-    } else {
-        $ST = $service_tax;
-    }
 
 //    if (isset($_POST['invoiceServiceEdit']) && isset($_POST['invoiceServiceEdit'])) {
 //        $serviceArray = $_POST['invoiceServiceEdit'];
@@ -301,11 +303,6 @@ if (isset($_POST['invoiceEditId']) && !empty($_POST['invoiceEditId'])) {
     $row = $statement->fetch();
     $invoiceid = $row['id'];
 
-    if ($service_tax == 0) {
-        $ST = "NA";
-    } else {
-        $ST = $service_tax;
-    }
 }
 
 $datec = date("01-07-2017");
@@ -369,11 +366,11 @@ $subtable = '<table border="1" cellspacing="0" cellpadding="4"><tr><td>a</td><td
 //}
 //echo $serviceRow;
 $taxHtml = '';
-if (!empty($tax_type) && $ST > 0) {
+if ($service_tax > 0) {
     if ($tax_type === "IGST") {
-        $taxHtml = '<tr><td colspan="2" style="text-align:right">IGST @ 18%</td><td>' . convertcash($ST, "") . '/-</td></tr>';
+        $taxHtml = '<tr><td colspan="2" style="text-align:right">IGST @ 18%</td><td>' . convertcash($service_tax, "") . '/-</td></tr>';
     } elseif ($tax_type === "CGST_SGST") {
-        $halfTax = $ST / 2;
+        $halfTax = $service_tax / 2;
         $taxHtml = '<tr><td colspan="2" style="text-align:right">CGST @ 9%</td><td>' . convertcash($halfTax, "") . '/-</td></tr>';
         $taxHtml .= '<tr><td colspan="2" style="text-align:right">SGST @ 9%</td><td>' . convertcash($halfTax, "") . '/-</td></tr>';
     }

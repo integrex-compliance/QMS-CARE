@@ -21,7 +21,7 @@ try {
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     try {
     header('Content-Type: application/json');
-    if (in_array($_POST['action'], ['move_receipt','reconcile_history','link_invoice','unlink_invoice'], true)) {
+    if (in_array($_POST['action'], ['move_receipt','reconcile_history','link_invoice','unlink_invoice','apply_payment_mapping'], true)) {
         if (!paymentCanManageLinks()
             || empty($_SESSION['service_flow_csrf']) || !hash_equals($_SESSION['service_flow_csrf'], $_POST['csrf'] ?? '')) {
             http_response_code(403); echo json_encode(['error' => 'Sign in with payment editing access and refresh the account.']); return;
@@ -35,6 +35,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         if (!hash_equals($report['snapshot_sha256'], (string)($_POST['snapshot'] ?? ''))) throw new InvalidArgumentException('The account changed. Refresh to see the current matches.');
         ensureLegacyLinkAudit($db);
         echo json_encode(applyLegacyInvoiceReport($db, $report)); return;
+    }
+    if ($_POST['action'] === 'apply_payment_mapping') {
+        require_once __DIR__ . '/service_payment_mapping.php';
+        require_once __DIR__ . '/legacy_invoice_reconciliation.php';
+        $customer = (string)($_POST['customer_id'] ?? '');
+        if (!ctype_digit($customer)) throw new InvalidArgumentException('Select a customer.');
+        ensureLegacyLinkAudit($db);
+        $ledger = paymentLedgerSnapshot($db, $customer === '0' ? null : $customer);
+        $invoiceMap = paymentMapInvoiceServices($ledger);
+        $invoiceServices = paymentEffectiveServices($ledger, $invoiceMap);
+        $receiptMap = paymentMapReceiptInvoices($ledger, $invoiceServices);
+        $result = applyPaymentMapping($db, $invoiceMap, $receiptMap, $invoiceServices);
+        echo json_encode($result + ['status' => 'success']); return;
     }
     if ($_POST['action'] === 'move_receipt') {
         paymentMoveReceipt($db, $_POST, $paymentHasFlow);

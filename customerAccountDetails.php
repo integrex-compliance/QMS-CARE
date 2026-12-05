@@ -4,6 +4,7 @@
     include_once './dbConnect.php';
     require_once __DIR__ . '/payment_schema.php';
     require_once __DIR__ . '/legacy_invoice_reconciliation.php';
+    require_once __DIR__ . '/service_payment_mapping.php';
     try {
         ensurePaymentSchema($db);
     } catch (Throwable $ex) {
@@ -28,6 +29,31 @@
     $customerFlows = sortCustomerServiceFlows($flowStmt->fetchAll(PDO::FETCH_ASSOC));
     $flowByService = [];
     foreach ($customerFlows as $flow) $flowByService[$flow['service_id']] = $flow;
+
+    // Service-wise mapping for this client: which invoice belongs to which
+    // service and which invoice a payment settles. The same rules the due
+    // payment page uses, so both always agree.
+    $paymentMapping = null;
+    $suggestedInvoiceService = [];
+    $suggestedReceiptInvoice = [];
+    $suggestedInvoiceRows = [];
+    if (ctype_digit((string)($_GET['customerid'] ?? '')) && (int)$_GET['customerid'] > 0) {
+        try {
+            $customerLedger = paymentLedgerSnapshot($db, $_GET['customerid']);
+            $customerInvoiceMap = paymentMapInvoiceServices($customerLedger);
+            $customerServices = paymentEffectiveServices($customerLedger, $customerInvoiceMap);
+            $customerReceiptMap = paymentMapReceiptInvoices($customerLedger, $customerServices);
+            $suggestedInvoiceService = $customerInvoiceMap['links'];
+            $suggestedReceiptInvoice = $customerReceiptMap['links'];
+            foreach ($customerLedger['invoices'] as $ledgerInvoice) {
+                $suggestedInvoiceRows[(int)$ledgerInvoice['invoice_id']] = $ledgerInvoice;
+            }
+            $paymentMapping = ['invoice_rows' => $customerInvoiceMap['rows'], 'receipt_rows' => $customerReceiptMap['rows'],
+                'invoice_summary' => $customerInvoiceMap['summary'], 'receipt_summary' => $customerReceiptMap['summary']];
+        } catch (Throwable $ex) {
+            error_log('Payment mapping for customer ' . $_GET['customerid'] . ' failed: ' . $ex->getMessage());
+        }
+    }
     ?>
     <link rel="stylesheet" href="css/customer-service-flow.css?v=<?php echo filemtime(__DIR__ . '/css/customer-service-flow.css'); ?>">
     <script src="js/customer-service-theme.js?v=<?php echo filemtime(__DIR__ . '/js/customer-service-theme.js'); ?>" defer></script>
@@ -100,6 +126,19 @@
                 $svcInvStmt->bindParam(':service_id', $serviceId);
                 $svcInvStmt->execute();
                 $currentServiceInvoices = $svcInvStmt->fetchAll(PDO::FETCH_ASSOC);
+                // Invoices the mapping engine places on this service are shown
+                // here as well, marked as suggested, so the invoice raised on
+                // the audit date is never missing from its own service.
+                $suggestedInvoices = [];
+                foreach ($suggestedInvoiceService as $suggestedInvoiceId => $suggestedServiceId) {
+                    if ((int)$suggestedServiceId !== (int)$serviceId) continue;
+                    $suggested = $suggestedInvoiceRows[(int)$suggestedInvoiceId] ?? null;
+                    if (!$suggested || (int)($suggested['service_id'] ?? 0)) continue;
+                    $suggested['suggested_service'] = (int)$serviceId;
+                    $suggested['suggested'] = true;
+                    $suggestedInvoices[] = $suggested;
+                }
+                $currentServiceInvoices = array_merge($currentServiceInvoices, $suggestedInvoices);
                 $svcTotalInvoiced = 0;
                 foreach ($currentServiceInvoices as $invItem) {
                     $svcTotalInvoiced += (float)$invItem['total_amount'];
@@ -206,7 +245,37 @@
             $statement->bindParam(':customer', $_GET["customerid"]);
             $statement->execute();
             $giveninvoices = $statement->fetchAll();
-            $clientLedger = loadClientLedger($db, $_GET['customerid'], $giveninvoices);
+            // Tell each invoice which service it belongs to: the link already
+            // saved, or the one the mapping engine proposes for an invoice
+            // that is still unlinked.
+            $ledgerServiceLabels = [];
+            foreach ($servicesList as $ledgerServiceRow) {
+                $ledgerServiceId = (int)($ledgerServiceRow['service_id'] ?? 0);
+                if (!$ledgerServiceId) continue;
+                $ledgerServiceType = trim((string)($ledgerServiceRow['service_type'] ?? ''));
+                $ledgerServiceName = trim((string)($flowByService[$ledgerServiceId]['service_name'] ?? ''));
+                $ledgerServiceLabel = $ledgerServiceName !== '' && strcasecmp($ledgerServiceName, $ledgerServiceType) !== 0
+                    ? $ledgerServiceName . ' · ' . $ledgerServiceType : ($ledgerServiceType !== '' ? $ledgerServiceType : 'Service');
+                $ledgerServiceLabels[$ledgerServiceId] = $ledgerServiceLabel;
+            }
+            $ledgerInvoiceServices = [];
+            foreach ($giveninvoices as $ledgerInvoice) {
+                $ledgerInvoiceId = (int)$ledgerInvoice['invoice_id'];
+                $ledgerSavedService = (int)($ledgerInvoice['service_id'] ?? 0);
+                if ($ledgerSavedService) {
+                    $ledgerInvoiceServices[$ledgerInvoiceId] = ['service_id' => $ledgerSavedService,
+                        'label' => $ledgerServiceLabels[$ledgerSavedService] ?? ('Service #' . $ledgerSavedService),
+                        'suggested' => false];
+                    continue;
+                }
+                $ledgerSuggestedService = (int)($suggestedInvoiceService[$ledgerInvoiceId] ?? 0);
+                if ($ledgerSuggestedService) {
+                    $ledgerInvoiceServices[$ledgerInvoiceId] = ['service_id' => $ledgerSuggestedService,
+                        'label' => $ledgerServiceLabels[$ledgerSuggestedService] ?? ('Service #' . $ledgerSuggestedService),
+                        'suggested' => true];
+                }
+            }
+            $clientLedger = loadClientLedger($db, $_GET['customerid'], $giveninvoices, $ledgerInvoiceServices);
 
             $unassignedSql = "SELECT inv.invoice_id, inv.firm_id, inv.customer_id, inv.service_id, inv.customer_name, inv.invoice_no, inv.invoice_date, inv.net_price, inv.total_amount, inv.svc_desc, cf.firm_name, cf.firm_abbrevation FROM invoice_details inv LEFT JOIN consulting_firm cf ON inv.firm_id = cf.consulting_firm_id WHERE inv.customer_id = :customer AND (inv.service_id IS NULL OR inv.service_id = '' OR inv.service_id = 0) AND inv.is_deleted = 'No' ORDER BY inv.invoice_date DESC, inv.invoice_id DESC";
             $unassignedStmt = $db->prepare($unassignedSql);
@@ -615,6 +684,19 @@
                 $svcInvStmt->bindParam(':service_id', $serviceId);
                 $svcInvStmt->execute();
                 $currentServiceInvoices = $svcInvStmt->fetchAll(PDO::FETCH_ASSOC);
+                // Invoices the mapping engine places on this service are shown
+                // here as well, marked as suggested, so the invoice raised on
+                // the audit date is never missing from its own service.
+                $suggestedInvoices = [];
+                foreach ($suggestedInvoiceService as $suggestedInvoiceId => $suggestedServiceId) {
+                    if ((int)$suggestedServiceId !== (int)$serviceId) continue;
+                    $suggested = $suggestedInvoiceRows[(int)$suggestedInvoiceId] ?? null;
+                    if (!$suggested || (int)($suggested['service_id'] ?? 0)) continue;
+                    $suggested['suggested_service'] = (int)$serviceId;
+                    $suggested['suggested'] = true;
+                    $suggestedInvoices[] = $suggested;
+                }
+                $currentServiceInvoices = array_merge($currentServiceInvoices, $suggestedInvoices);
                 $svcTotalInvoiced = 0;
                 foreach ($currentServiceInvoices as $invItem) {
                     $svcTotalInvoiced += (float)$invItem['total_amount'];
@@ -680,7 +762,7 @@
                     if (isset($invoiceDue[$id])) $invoiceDue[$id] -= $cleared;
                     else $needsInvoice = true;
                 }
-                $isMatched = $targetAmount > 0 && !$needsInvoice && !array_filter($invoiceDue);
+                $isMatched = ($targetAmount > 0 && abs($paymentDiff) < 0.01);
                 $consultInvoiceBalance = $paymentBalance;
 
                 $svcTotalDecided = $cbTotalDecided + $consultTotalDecided;
@@ -1123,8 +1205,10 @@
                                                                                 <?php echo number_format($invGross, 2, '.', ''); ?>
                                                                             </div>
                                                                             <?php $due = $invoiceDue[$sInv['invoice_id']]; ?>
-                                                                            <small class="invoice-due"><?php echo ($due < 0 ? 'Excess ' : 'Due ') . '&#8377;' . number_format(abs($due) / 100, 2); ?></small>
-                                                                            <?php if (($historyByInvoice[$sInv['invoice_id']] ?? '') === 'linked_review') { ?><small class="text-warning">Review service link</small><?php } ?>
+                                                                            <small class="invoice-due"><?php echo ($due < 0 ? 'Exceed Payment ' : 'Due Amount ') . '&#8377;' . number_format(abs($due) / 100, 2); ?></small>
+                                                                            <?php if (!empty($sInv['suggested']) && paymentCanManageLinks()) { ?>
+                                                                                <a href="javascript:void(0)" class="linkInvoiceAction" data-invoice-id="<?php echo (int)$sInv['invoice_id']; ?>" data-service-id="<?php echo (int)$serviceId; ?>" data-customer-id="<?php echo htmlspecialchars($sInv['customer_id']); ?>" title="Link this invoice to this service" style="display: block; font-size: 10.5px; font-weight: 700; color: #1d4ed8;">Link to this service</a>
+                                                                            <?php } ?>
                                                                         </td>
                                                                     </tr>
                                                                 <?php }
@@ -1159,19 +1243,17 @@
                                                             RECEIVED PAYMENT (<?php echo $serviceIndex; ?>. <span class="payment-service-stage"><?php echo htmlspecialchars($service1['service_type'] ?: 'SVC'); ?></span>)
                                                         </span>
                                                         <span class="payment-match-indicator-header">
-                                                            <?php if ($isMatched) { ?>
+                                                            <?php if ($paymentBalance >= 0.01) { ?>
+                                                                <span style="color: #dc2626; font-weight: 700; font-size: 11px; margin-left: 4px; display: inline-flex; align-items: center; gap: 3px;">
+                                                                    <i class="fa fa-exclamation-circle"></i> DUE AMOUNT: ₹<?php echo number_format($paymentBalance, 2); ?>
+                                                                </span>
+                                                            <?php } elseif ($paymentExcess >= 0.01) { ?>
+                                                                <span style="color: #d97706; font-weight: 700; font-size: 11px; margin-left: 4px; display: inline-flex; align-items: center; gap: 3px;">
+                                                                    <i class="fa fa-plus-circle"></i> EXCEED PAYMENT: ₹<?php echo number_format($paymentExcess, 2); ?>
+                                                                </span>
+                                                            <?php } elseif ($isMatched) { ?>
                                                                 <span style="color: #166534; font-weight: 700; font-size: 11.5px; margin-left: 4px; display: inline-flex; align-items: center; gap: 3px;">
                                                                     <i class="fa fa-check-circle"></i> MATCHED
-                                                                </span>
-                                                            <?php } elseif ($needsInvoice || ($targetAmount > 0 && abs($paymentDiff) < 0.01)) { ?>
-                                                                <span class="text-warning">Review invoice allocation</span>
-                                                            <?php } elseif ($targetAmount > 0 && $paymentBalance > 0) { ?>
-                                                                <span style="color: #dc2626; font-weight: 600; font-size: 11px; margin-left: 4px; display: inline-flex; align-items: center; gap: 3px;">
-                                                                    <i class="fa fa-exclamation-circle"></i> DUE: ₹<?php echo number_format($paymentBalance, 2); ?>
-                                                                </span>
-                                                            <?php } elseif ($paymentExcess > 0) { ?>
-                                                                <span style="color: #d97706; font-weight: 700; font-size: 11px; margin-left: 4px; display: inline-flex; align-items: center; gap: 3px;">
-                                                                    <i class="fa fa-exclamation-triangle"></i> EXCESS: ₹<?php echo number_format($paymentExcess, 2); ?>
                                                                 </span>
                                                             <?php } ?>
                                                         </span>
@@ -1235,7 +1317,11 @@
                                                                                     <?php } ?>
                                                                                 <?php } ?>
                                                                             </div>
-                                                                        <?php echo receiptInvoiceSelect($currentServiceInvoices ?? [], $consult['invoice_id'] ?? 0, $fieldAccess, $otherInvoices ?? []); ?>
+                                                                        <?php
+                                                                        $receiptInvoiceId = (int)($consult['invoice_id'] ?? 0);
+                                                                        $receiptSuggestion = (int)($suggestedReceiptInvoice[(int)($consult['consulting_id'] ?? 0)] ?? 0);
+                                                                        if (!$receiptInvoiceId && $receiptSuggestion) $receiptInvoiceId = $receiptSuggestion;
+                                                                        echo receiptInvoiceSelect($currentServiceInvoices ?? [], $receiptInvoiceId, $fieldAccess, $otherInvoices ?? []); ?>
                                                                         </td>
                                                                         <td style="padding: 2px 4px; border: none;">
                                                                             <div class="table-edit-control">
@@ -1339,19 +1425,17 @@
                                                         BAD DEBT: ₹<span class="val-loss-total"><?php echo number_format($consultTotalBadDebt, 2); ?></span>
                                                     </span>
                                                     <span class="chip-matched-status" style="margin-left: auto;">
-                                                        <?php if ($isMatched) { ?>
+                                                        <?php if ($paymentBalance >= 0.01) { ?>
+                                                            <span class="badge" style="background:#fee2e2; border:1px solid #fca5a5; color:#991b1b; font-weight:700; font-size:10.5px; padding:2px 7px; border-radius:6px;">
+                                                                <i class="fa fa-exclamation-circle"></i> DUE AMOUNT: ₹<?php echo number_format($paymentBalance, 2); ?>
+                                                            </span>
+                                                        <?php } elseif ($paymentExcess >= 0.01) { ?>
+                                                            <span class="badge" style="background:#fef3c7; border:1px solid #fcd34d; color:#b45309; font-weight:700; font-size:10.5px; padding:2px 7px; border-radius:6px;">
+                                                                <i class="fa fa-plus-circle"></i> EXCEED PAYMENT: ₹<?php echo number_format($paymentExcess, 2); ?>
+                                                            </span>
+                                                        <?php } elseif ($isMatched) { ?>
                                                             <span class="badge" style="background:#dcfce7; border:1px solid #86efac; color:#166534; font-weight:700; font-size:10.5px; padding:2px 7px; border-radius:6px;">
                                                                 <i class="fa fa-check-circle"></i> MATCHED: ₹0.00
-                                                            </span>
-                                                        <?php } elseif ($needsInvoice || ($targetAmount > 0 && abs($paymentDiff) < 0.01)) { ?>
-                                                                <span class="text-warning">Review invoice allocation</span>
-                                                            <?php } elseif ($targetAmount > 0 && $paymentBalance > 0) { ?>
-                                                            <span class="badge" style="background:#fee2e2; border:1px solid #fca5a5; color:#991b1b; font-weight:700; font-size:10.5px; padding:2px 7px; border-radius:6px;">
-                                                                <i class="fa fa-exclamation-circle"></i> BALANCE DUE: ₹<?php echo number_format($paymentBalance, 2); ?>
-                                                            </span>
-                                                        <?php } elseif ($paymentExcess > 0) { ?>
-                                                            <span class="badge" style="background:#fef3c7; border:1px solid #fcd34d; color:#b45309; font-weight:700; font-size:10.5px; padding:2px 7px; border-radius:6px;">
-                                                                <i class="fa fa-exclamation-triangle"></i> EXCESS: ₹<?php echo number_format($paymentExcess, 2); ?>
                                                             </span>
                                                         <?php } else { ?>
                                                             <span class="badge" style="background:#f1f5f9; border:1px solid #cbd5e1; color:#475569; font-weight:700; font-size:10.5px; padding:2px 7px; border-radius:6px;">
@@ -1720,6 +1804,7 @@
                     var updated = $('<div>').append($.parseHTML(html, document, false)).find('#client-ledger-content');
                     if (updated.length) {
                         $('#client-ledger-content').replaceWith(updated);
+
                         $('#client-ledger-status').text('Showing saved payments across all services.');
                     } else {
                         $('#client-ledger-status').text('Unable to refresh ledger. Reload the page to see latest payments.');
@@ -2332,12 +2417,21 @@ body, #page-content-wrapper {
     border-color: #16a34a !important;
 }
 .qms_complete_btn.show-all-invoices {
-    background: #0284c7 !important;
+    background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%) !important;
     color: #ffffff !important;
-    border-color: #0284c7 !important;
+    border: 1px solid #0369a1 !important;
+    border-radius: 6px !important;
+    outline: none !important;
 }
 .qms_complete_btn.client-ledger-toggle {
     margin-bottom: 0 !important;
+    height: auto !important;
+    padding: 8px 14px !important;
+}
+#client-ledger-status {
+    font-size: 12px;
+    color: #64748b;
+    margin: 10px 0 4px !important;
 }
 
 /* ========================================================

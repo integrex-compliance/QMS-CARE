@@ -1,20 +1,38 @@
 <?php
 require_once __DIR__ . '/legacy_invoice_reconciliation.php';
-// Read-only client ledger. Invoices are supporting documents, not extra charges.
+// Read-only client ledger.
+//
+// Money is kept in two streams that are never added together by accident:
+//   - consultancy payments, recorded against a service in the consulting table
+//   - external party payments, recorded in the certification body table
+// Client invoices are settled by consultancy receipts and adjustments.
 function clientLedgerMoney($value) {
     return is_numeric($value) ? (int) round((float) $value * 100) : 0;
 }
 
-function buildClientLedger(array $services, array $consulting, array $certification, array $invoices) {
+/** Label of a service, e.g. "ISO 9001 · CA". */
+function clientLedgerServiceLabel(array $service) {
+    $type = trim((string) ($service['service_type'] ?? ''));
+    $name = trim((string) ($service['service_name'] ?? ''));
+    if ($name !== '' && $type !== '' && strcasecmp($name, $type) !== 0) return $name . ' · ' . $type;
+    return $name !== '' ? $name : $type;
+}
+
+function buildClientLedger(array $services, array $consulting, array $certification, array $invoices, array $invoiceServices = []) {
     $totals = ['amount' => 0, 'received' => 0, 'tds' => 0, 'short' => 0, 'loss' => 0, 'invoiced' => 0];
+    // The two payment streams, each measured on its own.
+    $consultingTotals = ['amount' => 0, 'received' => 0, 'tds' => 0, 'short' => 0, 'loss' => 0];
+    $externalTotals = ['amount' => 0, 'received' => 0];
     $groups = [];
     $entries = [];
     $missingAmounts = 0;
     foreach ($services as $service) {
         if (strtoupper($service['is_delete'] ?? 'N') === 'Y') continue;
         $groups[(string) $service['service_id']] = array_merge($totals, [
-            'id' => $service['service_id'], 'label' => $service['service_type'],
+            'id' => $service['service_id'], 'label' => clientLedgerServiceLabel($service),
             'created' => $service['created_at'] ?? '', 'consulting' => 0, 'cb' => 0,
+            'consulting_received' => 0, 'cb_received' => 0,
+            'invoice_count' => 0, 'invoice_total' => 0,
         ]);
     }
     foreach (['Consulting' => $consulting, 'CB' => $certification] as $kind => $rows) {
@@ -39,9 +57,20 @@ function buildClientLedger(array $services, array $consulting, array $certificat
             }
             if (!$legacyAdjustment && !is_numeric($amountValue) && ($label !== '' || $received !== 0)) $missingAmounts++;
             $group = &$groups[$id];
-            $group['amount'] += $amount;
             $group[$isConsulting ? 'consulting' : 'cb'] += $amount;
-            foreach (['received' => $received, 'tds' => $tds, 'short' => $short, 'loss' => $loss] as $key => $value) $group[$key] += $value;
+            if ($isConsulting) {
+                foreach (['amount' => $amount, 'received' => $received, 'tds' => $tds, 'short' => $short, 'loss' => $loss] as $key => $value) $group[$key] += $value;
+                $consultingTotals['amount'] += $amount;
+                $consultingTotals['received'] += $received;
+                $consultingTotals['tds'] += $tds;
+                $consultingTotals['short'] += $short;
+                $consultingTotals['loss'] += $loss;
+                $group['consulting_received'] += $received;
+            } else {
+                $externalTotals['amount'] += $amount;
+                $externalTotals['received'] += $received;
+                $group['cb_received'] += $received;
+            }
             $base = ['service' => $group['label'] . ' #' . $id, 'category' => $kind, 'description' => $label];
             if ($amount !== 0) {
                 $entries[] = array_merge($base, ['date' => substr($group['created'], 0, 10), 'type' => 'Amount decided', 'debit' => $amount, 'credit' => 0, 'instrument' => '']);
@@ -56,15 +85,36 @@ function buildClientLedger(array $services, array $consulting, array $certificat
     }
     foreach ($groups as &$group) {
         $group['balance'] = $group['amount'] - $group['received'] - $group['tds'] - $group['short'] - $group['loss'];
-        foreach (['amount', 'received', 'tds', 'short', 'loss'] as $key) $totals[$key] += $group[$key];
     }
     unset($group);
     $activeInvoices = [];
+    $unallocated = ['count' => 0, 'amount' => 0];
     foreach ($invoices as $invoice) {
         if (isset($invoice['is_deleted']) && strcasecmp($invoice['is_deleted'], 'No') !== 0) continue;
         $totals['invoiced'] += clientLedgerMoney($invoice['total_amount']);
+        $invoiceId = (int)($invoice['invoice_id'] ?? 0);
+        $service = $invoiceServices[$invoiceId] ?? null;
+        $savedId = (int) ($invoice['service_id'] ?? 0);
+        if ($savedId && (!$service || !empty($service['suggested']) || (int) $service['service_id'] !== $savedId)) {
+            $service = ['service_id' => $savedId, 'label' => $groups[$savedId]['label'] ?? ('Service #' . $savedId)];
+        }
+        $invoice['service_id'] = $service['service_id'] ?? null;
+        $invoice['service_label'] = $service['label'] ?? '';
+        $invoice['service_suggested'] = (bool) ($service['suggested'] ?? false);
         $activeInvoices[] = $invoice;
+        if ($service && isset($groups[(string) $service['service_id']])) {
+            $groups[(string) $service['service_id']]['invoice_count']++;
+            $groups[(string) $service['service_id']]['invoice_total'] += clientLedgerMoney($invoice['total_amount']);
+        } else {
+            $unallocated['count']++;
+            $unallocated['amount'] += clientLedgerMoney($invoice['total_amount']);
+        }
     }
+    foreach ($groups as &$group) {
+        $group['net'] = $group['invoice_total'] - $group['received'] - $group['tds'] - $group['short'] - $group['loss'];
+        $group['due'] = max(0, $group['net']);
+    }
+    unset($group);
     foreach ($entries as $index => &$entry) {
         $date = substr((string) $entry['date'], 0, 10);
         $parts = explode('-', $date);
@@ -75,19 +125,32 @@ function buildClientLedger(array $services, array $consulting, array $certificat
     usort($entries, function ($a, $b) {
         return strcmp($a['date'] ?: '9999-12-31', $b['date'] ?: '9999-12-31') ?: ($a['order'] <=> $b['order']);
     });
-    $balance = 0;
+    $balances = ['Consulting' => 0, 'CB' => 0];
     foreach ($entries as &$entry) {
-        $balance += $entry['debit'] - $entry['credit'];
-        $entry['balance'] = $balance;
+        $balances[$entry['category']] += $entry['debit'] - $entry['credit'];
+        $entry['balance'] = $balances[$entry['category']];
     }
     unset($entry);
-    $totals['balance'] = $balance;
-    $totals['pending'] = max(0, $balance);
-    $totals['advance'] = max(0, -$balance);
-    return ['totals' => $totals, 'services' => $groups, 'entries' => $entries, 'invoices' => $activeInvoices, 'missingAmounts' => $missingAmounts];
+
+    // Each stream on its own.
+    $consultingTotals['balance'] = $consultingTotals['amount'] - $consultingTotals['received']
+        - $consultingTotals['tds'] - $consultingTotals['short'] - $consultingTotals['loss'];
+    $externalTotals['balance'] = $externalTotals['amount'] - $externalTotals['received'];
+
+    $totals = $consultingTotals + ['invoiced' => $totals['invoiced']];
+    $clientBalance = $totals['invoiced'] - $totals['received'] - $totals['tds'] - $totals['short'] - $totals['loss'];
+    $totals['pending'] = max(0, $clientBalance);
+    $totals['advance'] = max(0, -$clientBalance);
+    $consultingTotals['pending'] = max(0, $consultingTotals['balance']);
+    $consultingTotals['advance'] = max(0, -$consultingTotals['balance']);
+    $externalTotals['pending'] = max(0, $externalTotals['balance']);
+    $externalTotals['advance'] = max(0, -$externalTotals['balance']);
+
+    return ['totals' => $totals, 'consulting_totals' => $consultingTotals, 'external_totals' => $externalTotals,
+        'unallocated' => $unallocated, 'services' => $groups, 'entries' => $entries, 'invoices' => $activeInvoices, 'missingAmounts' => $missingAmounts];
 }
 
-function loadClientLedger(PDO $db, $customerId, array $invoices) {
+function loadClientLedger(PDO $db, $customerId, array $invoices, array $invoiceServices = []) {
     $stmt = $db->prepare("SELECT * FROM services WHERE customer_id = ? AND COALESCE(is_delete, 'N') <> 'Y'");
     $stmt->execute([$customerId]);
     $services = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -97,5 +160,5 @@ function loadClientLedger(PDO $db, $customerId, array $invoices) {
         $stmt->execute([$customerId]);
         $rows[$table] = $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
-    return buildClientLedger($services, $rows['consulting'], $rows['certification_body'], $invoices);
+    return buildClientLedger($services, $rows['consulting'], $rows['certification_body'], $invoices, $invoiceServices);
 }

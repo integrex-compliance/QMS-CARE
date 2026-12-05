@@ -18,7 +18,7 @@ function planReceiptInvoiceLinks(array $data, array $serviceLinks = []) {
     foreach ($data['invoices'] as $inv) {
         if (strcasecmp($inv['is_deleted'] ?? 'No', 'No') !== 0) continue;
         $id = (int)$inv['invoice_id'];
-        $inv['service_id'] = $serviceLinks[$id] ?? $inv['service_id'];
+        $inv['service_id'] = (int)($serviceLinks[$id] ?? $inv['service_id']);
         $inv['day'] = legacyInvoiceDay($inv['invoice_date']);
         $hints = legacyInvoiceHints($inv['svc_desc']);
         $inv['assignable'] = !$hints['invalid'] && !$hints['mixed'] && isset($owners[$inv['service_id']])

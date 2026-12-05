@@ -27,3 +27,4 @@ dbConnect.php
 
 # Local financial reconciliation previews (contain client/account evidence).
 /tmp/invoice-reconciliation/
+/tmp/payment-mapping/
