@@ -1122,18 +1122,22 @@
 
                                                     <div style="display: flex; align-items: center; gap: 4px;">
                                                         <?php if (!empty($unassignedInvoices) && count($unassignedInvoices) > 0) { ?>
-                                                            <div class="dropdown" style="display: inline-block;">
+                                                            <div class="dropdown link-inv-dropdown" style="display: inline-block;">
                                                                 <button type="button" class="btn btn-xs btn-default dropdown-toggle" data-toggle="dropdown" style="font-size: 10px; border-radius: 12px; padding: 2px 7px; color: #475569;" title="Link existing unassigned invoice">
                                                                     <i class="fa fa-link" style="color: #0284c7;"></i> Link Inv (<?php echo count($unassignedInvoices); ?>) <span class="caret"></span>
                                                                 </button>
-                                                                <ul class="dropdown-menu dropdown-menu-right" style="font-size: 11px; min-width: 230px; padding: 4px 0; z-index: 1050;">
-                                                                    <li class="dropdown-header" style="font-size: 10px; font-weight: 700; color: #64748b;">LINK UNASSIGNED INVOICE</li>
+                                                                <ul class="dropdown-menu link-inv-dropdown-menu">
+                                                                    <li class="dropdown-header link-inv-dropdown-header">LINK UNASSIGNED INVOICE</li>
                                                                     <?php foreach ($unassignedInvoices as $uInv) { ?>
                                                                         <li>
-                                                                            <a href="javascript:void(0)" class="linkInvoiceAction" data-invoice-id="<?php echo $uInv['invoice_id']; ?>" data-service-id="<?php echo $serviceId; ?>" data-customer-id="<?php echo htmlspecialchars($_GET['customerid']); ?>" style="display: flex; justify-content: space-between; padding: 4px 10px;">
-                                                                                <span><strong><?php echo htmlspecialchars($uInv['firm_abbrevation'] . '/' . $uInv['invoice_no']); ?></strong> (<?php echo simpleDateConversion($uInv['invoice_date']); ?>)</span>
-                                                                                <span style="font-weight: 600; color: #0f172a; margin-left: 6px;">₹<?php echo number_format((float)$uInv['total_amount'], 2); ?></span>
-                                                                            <small><?php echo htmlspecialchars($uInv['svc_desc'], ENT_QUOTES, 'UTF-8'); ?></small>
+                                                                            <a href="javascript:void(0)" class="linkInvoiceAction link-inv-item" data-invoice-id="<?php echo $uInv['invoice_id']; ?>" data-service-id="<?php echo $serviceId; ?>" data-customer-id="<?php echo htmlspecialchars($_GET['customerid']); ?>">
+                                                                                <div class="link-inv-top">
+                                                                                    <span class="link-inv-ref"><strong><?php echo htmlspecialchars($uInv['firm_abbrevation'] . '/' . $uInv['invoice_no']); ?></strong> <small>(<?php echo simpleDateConversion($uInv['invoice_date']); ?>)</small></span>
+                                                                                    <span class="link-inv-amt">₹<?php echo number_format((float)$uInv['total_amount'], 2); ?></span>
+                                                                                </div>
+                                                                                <?php if (trim((string)($uInv['svc_desc'] ?? '')) !== '') { ?>
+                                                                                    <div class="link-inv-desc"><?php echo htmlspecialchars($uInv['svc_desc'], ENT_QUOTES, 'UTF-8'); ?></div>
+                                                                                <?php } ?>
                                                                             </a>
                                                                         </li>
                                                                     <?php } ?>
@@ -2443,7 +2447,7 @@ body, #page-content-wrapper {
     border-radius: 8px !important;
     box-shadow: 0 2px 8px rgba(15, 35, 70, 0.04) !important;
     margin-bottom: 20px !important;
-    overflow: hidden !important;
+    overflow: visible !important;
     transition: all 0.2s ease-in-out !important;
 }
 .servicebox:hover {
@@ -2456,6 +2460,7 @@ body, #page-content-wrapper {
     background: #0d52b3 !important;
     color: #ffffff !important;
     padding: 7px 14px !important;
+    border-radius: 7px 7px 0 0 !important;
     border-bottom: 1px solid rgba(255, 255, 255, 0.12) !important;
     user-select: none;
     box-shadow: none !important;
@@ -3279,7 +3284,7 @@ table.compact-payment-table.service_details tbody td {
     background: #ffffff !important;
     display: flex !important;
     flex-direction: column !important;
-    overflow: hidden !important;
+    overflow: visible !important;
 }
 .service-payment-system-card .invoicing-column {
     flex: 0 0 39% !important;
@@ -3328,6 +3333,88 @@ table.compact-payment-table.service_details tbody td {
 }
 .service-payment-system-card .serviceInvoiceBtn.header-invoice-btn:hover {
     background: #1e40af !important;
+}
+.service-payment-system-card .invoicing-header-row {
+    position: relative;
+    z-index: 25;
+}
+.link-inv-dropdown {
+    position: relative;
+}
+.link-inv-dropdown-menu {
+    left: 0 !important;
+    right: auto !important;
+    width: 330px !important;
+    max-width: min(350px, 82vw) !important;
+    max-height: 270px;
+    overflow-y: auto;
+    padding: 4px 0 !important;
+    margin-top: 4px !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 8px !important;
+    box-shadow: 0 10px 24px rgba(15, 35, 70, 0.16) !important;
+    z-index: 1060 !important;
+}
+.link-inv-dropdown-header {
+    padding: 6px 12px !important;
+    font-size: 10px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.04em;
+    color: #475569 !important;
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+}
+.link-inv-dropdown-menu > li > a.link-inv-item {
+    display: block !important;
+    white-space: normal !important;
+    padding: 8px 12px !important;
+    border-bottom: 1px solid #f1f5f9;
+}
+.link-inv-dropdown-menu > li:last-child > a.link-inv-item {
+    border-bottom: none;
+}
+.link-inv-dropdown-menu > li > a.link-inv-item:hover {
+    background: #eff6ff !important;
+}
+.link-inv-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.link-inv-ref {
+    font-size: 12px;
+    color: #0f294a;
+}
+.link-inv-ref small {
+    color: #64748b;
+    font-size: 11px;
+}
+.link-inv-amt {
+    font-size: 12px;
+    font-weight: 700;
+    color: #15803d;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+.link-inv-desc {
+    margin-top: 3px;
+    font-size: 11px;
+    color: #64748b;
+    line-height: 1.35;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+@media (max-width: 991px) {
+    .link-inv-dropdown-menu {
+        left: auto !important;
+        right: 0 !important;
+        width: min(300px, 82vw) !important;
+    }
 }
 .service-payment-system-card .table-responsive {
     border: none !important;
@@ -3538,6 +3625,7 @@ table.compact-payment-table.service_details tbody td {
     background: #0d52b3 !important;
     color: #ffffff !important;
     padding: 10px 16px !important;
+    border-radius: 7px 7px 0 0 !important;
     border-bottom: 1px solid rgba(255, 255, 255, 0.12) !important;
     font-size: 13.5px !important;
     font-weight: 700 !important;
