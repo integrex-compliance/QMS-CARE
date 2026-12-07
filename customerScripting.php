@@ -1139,7 +1139,8 @@ if (data[0]['tax_type'] === "CGST_SGST") {
             // 1. Sum Invoicing Gross Total from invoices in left table
             var invGrossTotal = 0;
             var dueByInvoice = {};
-            var needsInvoice = false;
+            var decidedCents = 0;
+            var hasAgreement = false;
             $card.find('.inv-data-row').each(function () {
                 var amt = parseFloat($(this).attr('data-gross-amt')) || 0;
                 invGrossTotal += amt;
@@ -1147,7 +1148,6 @@ if (data[0]['tax_type'] === "CGST_SGST") {
             });
             $card.find('.invoicing-gross-total-field').val(invGrossTotal.toFixed(2));
 
-            var targetAmt = invGrossTotal;
 
             // 2. Sum Received, TDS, Short Settle, Bad Debt
             var rcvTotal = 0;
@@ -1161,6 +1161,17 @@ if (data[0]['tax_type'] === "CGST_SGST") {
                 var tds = parseFloat($tr.find('.consultingTdsDeducted').val()) || 0;
                 var sVal = parseFloat($tr.find('.consultingShortSettle').val()) || 0;
                 var bVal = parseFloat($tr.find('.consultingBadDebt').val()) || 0;
+
+                var $decided = $tr.find('.consultingAmountDecided');
+                var adjustmentOnly = !rcv && !(parseFloat($decided.val()) || 0) && (tds || sVal || bVal);
+                if ($card.attr('data-agreement-eligible') === '1' && !adjustmentOnly && $decided.length &&
+                    $decided.attr('data-has-decision') !== '0' && $decided.val() !== '' &&
+                    ($decided.attr('data-has-decision') === '1' || rcv || parseFloat($decided.val()))) {
+                    hasAgreement = true;
+                    decidedCents += Math.round(Number($decided.val()) * 100);
+                }
+                var dateParts = ($tr.find('[name="consultingDepositDate"]').val() || '').split('.');
+                if (dateParts.length === 3 && dateParts.reverse().join('-') > $card.attr('data-payment-today')) return;
 
                 if ($tr.hasClass('row-is-loss')) {
                     badTotal += (bVal > 0 ? bVal : rcv);
@@ -1176,7 +1187,6 @@ if (data[0]['tax_type'] === "CGST_SGST") {
                 var cleared = Math.round(100 * (rcv + tds + sVal + bVal));
                 var invoice = $tr.find('.receipt-invoice-select').val();
                 if (cleared && Object.prototype.hasOwnProperty.call(dueByInvoice, invoice)) dueByInvoice[invoice] -= cleared;
-                else if (cleared) needsInvoice = true;
 
                 // Visual styling on Payment Received input
                 var $rcvInput = $tr.find('.consultingPaymentReceived');
@@ -1196,18 +1206,20 @@ if (data[0]['tax_type'] === "CGST_SGST") {
                 var due = dueByInvoice[this.dataset.invoiceId];
                 $(this).find('.invoice-due').text((due < 0 ? 'Excess ₹' : 'Due ₹') + formatCurr(Math.abs(due) / 100));
             });
+            $card.find('.val-decided-total').text(formatCurr(decidedCents / 100));
             $card.find('.val-received-total').text(formatCurr(rcvTotal));
             $card.find('.val-tds-total').text(formatCurr(tdsTotal));
             $card.find('.val-short-total').text(formatCurr(shortTotal));
             $card.find('.val-loss-total').text(formatCurr(badTotal));
+            $card.find('.chip-loss').toggle(Math.round(badTotal * 100) > 0);
 
             var effectiveCleared = rcvTotal + tdsTotal + shortTotal + badTotal;
-            var diff = targetAmt - effectiveCleared;
-            var balance = Math.max(0, diff);
-            var excess = effectiveCleared > targetAmt ? (effectiveCleared - targetAmt) : 0;
-            var isMatched = targetAmt > 0 && !needsInvoice && Object.values(dueByInvoice).every(function (due) { return due === 0; });
+            var targetAmt = invGrossTotal > 0 ? invGrossTotal : 0;
+            var diff = targetAmt > 0 ? (Math.round(targetAmt * 100) - Math.round(effectiveCleared * 100)) / 100 : 0;
+            var balance = targetAmt > 0 ? Math.max(0, diff) : 0;
+            var excess = targetAmt > 0 ? Math.max(0, -diff) : (Math.round(effectiveCleared * 100) / 100);
+            var isMatched = targetAmt > 0 && diff === 0;
 
-            // Toggle green card styling & invoicing checkmark strictly when Invoicing Gross Total == Cleared/Received Amount
             $card.removeClass('is-matched is-excess has-due');
             var $invCheck = $card.find('.inv-matched-check-icon');
             if (isMatched) {
@@ -1230,15 +1242,12 @@ if (data[0]['tax_type'] === "CGST_SGST") {
             if (isMatched) {
                 $matchHeader.html('<span style="color: #166534; font-weight: 700; font-size: 11.5px; margin-left: 4px; display: inline-flex; align-items: center; gap: 3px;"><i class="fa fa-check-circle"></i> MATCHED</span>');
                 $statusChip.html('<span class="badge" style="background:#dcfce7; border:1px solid #86efac; color:#166534; font-weight:700; font-size:10.5px; padding:2px 7px; border-radius:6px;"><i class="fa fa-check-circle"></i> MATCHED: ₹0.00</span>');
-            } else if (needsInvoice || (targetAmt > 0 && Math.abs(diff) < 0.01)) {
-                $matchHeader.text('Review invoice allocation');
-                $statusChip.text('Review invoice allocation');
             } else if (targetAmt > 0 && balance > 0) {
-                $matchHeader.html('<span style="color: #dc2626; font-weight: 600; font-size: 11px; margin-left: 4px; display: inline-flex; align-items: center; gap: 3px;"><i class="fa fa-exclamation-circle"></i> DUE: ₹' + formatCurr(balance) + '</span>');
-                $statusChip.html('<span class="badge" style="background:#fee2e2; border:1px solid #fca5a5; color:#991b1b; font-weight:700; font-size:10.5px; padding:2px 7px; border-radius:6px;"><i class="fa fa-exclamation-circle"></i> BALANCE DUE: ₹' + formatCurr(balance) + '</span>');
+                $matchHeader.html('<span style="color: #dc2626; font-weight: 700; font-size: 11px; margin-left: 4px; display: inline-flex; align-items: center; gap: 3px;"><i class="fa fa-exclamation-circle"></i> DUE AMOUNT: ₹' + formatCurr(balance) + '</span>');
+                $statusChip.html('<span class="badge" style="background:#fee2e2; border:1px solid #fca5a5; color:#991b1b; font-weight:700; font-size:10.5px; padding:2px 7px; border-radius:6px;"><i class="fa fa-exclamation-circle"></i> DUE AMOUNT: ₹' + formatCurr(balance) + '</span>');
             } else if (excess > 0) {
-                $matchHeader.html('<span style="color: #d97706; font-weight: 700; font-size: 11px; margin-left: 4px; display: inline-flex; align-items: center; gap: 3px;"><i class="fa fa-exclamation-triangle"></i> EXCESS: ₹' + formatCurr(excess) + '</span>');
-                $statusChip.html('<span class="badge" style="background:#fef3c7; border:1px solid #fcd34d; color:#b45309; font-weight:700; font-size:10.5px; padding:2px 7px; border-radius:6px;"><i class="fa fa-exclamation-triangle"></i> EXCESS: ₹' + formatCurr(excess) + '</span>');
+                $matchHeader.html('<span style="color: #d97706; font-weight: 700; font-size: 11px; margin-left: 4px; display: inline-flex; align-items: center; gap: 3px;"><i class="fa fa-plus-circle"></i> EXCEED PAYMENT: ₹' + formatCurr(excess) + '</span>');
+                $statusChip.html('<span class="badge" style="background:#fef3c7; border:1px solid #fcd34d; color:#b45309; font-weight:700; font-size:10.5px; padding:2px 7px; border-radius:6px;"><i class="fa fa-plus-circle"></i> EXCEED PAYMENT: ₹' + formatCurr(excess) + '</span>');
             } else {
                 $matchHeader.html('');
                 $statusChip.html('<span class="badge" style="background:#f1f5f9; border:1px solid #cbd5e1; color:#475569; font-weight:700; font-size:10.5px; padding:2px 7px; border-radius:6px;">NO INVOICE</span>');
@@ -1277,6 +1286,7 @@ if (data[0]['tax_type'] === "CGST_SGST") {
 
         $(document).on('change', '.depositDate, .consultingDepositDate, .bankAcccountNo, .consultingBankAcccountNo, .contractDetails, .consultingContractDetails, .chequeDetails, .consultingChequeDetails', function () {
             var rowId = $(this).attr('data-row-id') || $(this).closest('tr').find('[data-row-id]').first().attr('data-row-id');
+            if ($(this).hasClass('consultingDepositDate')) recalcServicePayment(rowId);
             autoSaveService(rowId, 100);
         });
 
@@ -2364,24 +2374,12 @@ if (data[0]['tax_type'] === "CGST_SGST") {
             showReceiptLinks($card, !$card.hasClass('show-receipt-links'));
         });
 
-        function revealRequiredInvoice($row) {
-            var $choice = $row.find('.receipt-invoice-select');
-            if (!$row.find('.consulting-row-id').val() && $choice.val() === '0' && $choice.children('option').length > 1) {
-                showReceiptLinks($row.closest('.service-payment-system-card'), true);
-            }
-        }
-
-        $(document).on('focusin', '.compact-payment-receipt-table input:not([readonly])', function () {
-            revealRequiredInvoice($(this).closest('tr'));
-        });
-
         function addReceiptInvoiceChoice($row, $tbody) {
             var $choice = $tbody.find('.receipt-invoice-select').first().clone();
             $choice.find('optgroup').remove();
             var $options = $choice.children('option');
             $choice.removeAttr('data-changed').attr('data-saved', '0').val($options.length === 2 ? $options.last().val() : '0');
             $row.find('td').first().append($choice);
-            revealRequiredInvoice($row);
         }
 
         // Add regular payment row matching Image 2

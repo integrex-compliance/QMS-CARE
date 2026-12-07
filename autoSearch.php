@@ -30,11 +30,10 @@ if (isset($_GET['serviceName']) && !empty($_GET['serviceName'])) {
 } else if (isset($_GET["customersearch"]) && !empty($_GET["customersearch"])) {
     try {
         $row_set = array();
-        $customerlist = "SELECT DISTINCT customer_id, company_name FROM customer_details where company_name like '" . $_GET["customersearch"] . "%' and is_delete = 'N'";
+        $customerlist = "SELECT DISTINCT customer_id, company_name FROM customer_details WHERE company_name LIKE ? AND is_delete = 'N'";
         $statement = $db->prepare($customerlist);
-        $statement->execute();
-        if ($statement->rowCount() > 0)
-            $customers = $statement->fetchAll();
+        $statement->execute([$_GET['customersearch'] . '%']);
+        $customers = $statement->fetchAll();
         foreach ($customers as $data) {
             $new['value'] = htmlentities(stripslashes($data['company_name']));
             $new['label'] = $data['company_name'];
@@ -66,11 +65,10 @@ if (isset($_GET['serviceName']) && !empty($_GET['serviceName'])) {
 } else if (isset($_GET['consultingFirm']) && !empty($_GET['consultingFirm'])) {
     try {
         $row_set = array();
-        $firmList = "SELECT DISTINCT company_name, customer_id from customer_details  where company_name like '" . $_GET['consultingFirm'] . "%'";
+        $firmList = "SELECT DISTINCT company_name, customer_id FROM customer_details WHERE company_name LIKE ?";
         $statement = $db->prepare($firmList);
-        $statement->execute();
-        if ($statement->rowCount() > 0)
-            $firms = $statement->fetchAll();
+        $statement->execute([$_GET['consultingFirm'] . '%']);
+        $firms = $statement->fetchAll();
         foreach ($firms as $data) {
             $new['value'] = htmlentities(stripslashes($data['company_name']));
             $new['label'] = $data['company_name'];
@@ -229,6 +227,7 @@ if (isset($_GET['serviceName']) && !empty($_GET['serviceName'])) {
         
     }
 } else if (isset($_GET['consultingId']) && !empty($_GET['consultingId'])) {
+    header('Content-Type: application/json; charset=utf-8');
     try {
         $firmServices = "SELECT * FROM consulting_firm_services WHERE consulting_firm_id = :id";
         $statement = $db->prepare($firmServices);
@@ -242,14 +241,16 @@ if (isset($_GET['serviceName']) && !empty($_GET['serviceName'])) {
         $statement->execute();
         $invDate = $statement->fetch();
 
-        $quotationDate = "SELECT quotation_date, quotation_id FROM quotation_details WHERE firm_id = '29' and quotation_id = (select max(tmp.quotation_id) from quotation_details tmp) and is_deleted = 'No'";
+        $quotationDate = "SELECT quotation_date, quotation_id FROM quotation_details WHERE firm_id = :id and quotation_id = (select max(tmp.quotation_id) from quotation_details tmp) and is_deleted = 'No'";
         $statement = $db->prepare($quotationDate);
         $statement->bindParam(':id', $_GET['consultingId']);
         $statement->execute();
         $quotDate = $statement->fetch();
         echo json_encode(array($firmList, $invDate, $quotDate));
     } catch (Exception $ex) {
-        echo $ex;
+        error_log('autoSearch consultingId failed: ' . $ex->getMessage());
+        http_response_code(500);
+        echo json_encode(array('error' => 'Unable to load firm details.'));
     }
 } else if (isset($_GET["noteid"]) && !empty($_GET["noteid"])) {
     $note = "SELECT * FROM `general_note`";

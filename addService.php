@@ -57,7 +57,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $invId = (int)$_POST['invoice_id'];
         $svcId = (int)$_POST['service_id'];
         $custId = (int)$_POST['customer_id'];
-        $stmt = $db->prepare("UPDATE invoice_details SET service_id = :svc WHERE invoice_id = :inv AND customer_id = :cust AND is_deleted = 'No' AND COALESCE(service_id,0) = 0 AND EXISTS (SELECT 1 FROM services s WHERE s.service_id = :target AND s.customer_id = invoice_details.customer_id AND COALESCE(s.is_delete,'N') <> 'Y')");
+        $activeJoin = $paymentHasFlow ? "LEFT JOIN customer_service_flow old_f ON old_f.service_id = old_s.service_id AND old_f.customer_id = old_s.customer_id" : "";
+        $activeWhere = $paymentHasFlow ? " AND COALESCE(old_f.active,1) = 1" : "";
+        $stmt = $db->prepare("UPDATE invoice_details SET service_id = :svc WHERE invoice_id = :inv AND customer_id = :cust AND is_deleted = 'No' AND (COALESCE(service_id,0) = 0 OR NOT EXISTS (SELECT 1 FROM services old_s $activeJoin WHERE old_s.service_id = invoice_details.service_id AND old_s.customer_id = invoice_details.customer_id AND COALESCE(old_s.is_delete,'N') <> 'Y' $activeWhere)) AND EXISTS (SELECT 1 FROM services s WHERE s.service_id = :target AND s.customer_id = invoice_details.customer_id AND COALESCE(s.is_delete,'N') <> 'Y')");
         $stmt->execute([':svc' => $svcId, ':target' => $svcId, ':inv' => $invId, ':cust' => $custId]);
         if (!$stmt->rowCount()) throw new InvalidArgumentException('This invoice or service has changed. Refresh the account.');
         echo json_encode(['status' => 'success', 'message' => 'Invoice linked successfully']);
@@ -66,9 +68,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     if ($_POST['action'] === 'unlink_invoice') {
         $invId = (int)$_POST['invoice_id'];
         $custId = (int)$_POST['customer_id'];
-        $stmt = $db->prepare("UPDATE invoice_details SET service_id = NULL WHERE invoice_id = :inv AND customer_id = :cust AND service_id = :svc AND NOT EXISTS (SELECT 1 FROM consulting c WHERE c.invoice_id = invoice_details.invoice_id AND COALESCE(c.is_delete,'N') <> 'Y')");
-        $stmt->execute([':inv' => $invId, ':cust' => $custId, ':svc' => (int)($_POST['service_id'] ?? 0)]);
-        if (!$stmt->rowCount()) throw new InvalidArgumentException('Review the linked receipts before unlinking this invoice, then refresh the account.');
+        $svcId = (int)($_POST['service_id'] ?? 0);
+        if (count(paymentInvoiceServices($db, $custId)) < 2) {
+            throw new InvalidArgumentException('At least two services are required to unlink an invoice.');
+        }
+        $db->beginTransaction();
+        try {
+            $clearReceipts = $db->prepare("UPDATE consulting SET invoice_id = NULL WHERE invoice_id = :inv AND service_id IN (SELECT service_id FROM services WHERE customer_id = :cust)");
+            $clearReceipts->execute([':inv' => $invId, ':cust' => $custId]);
+            $stmt = $db->prepare("UPDATE invoice_details SET service_id = NULL WHERE invoice_id = :inv AND customer_id = :cust AND service_id = :svc");
+            $stmt->execute([':inv' => $invId, ':cust' => $custId, ':svc' => $svcId]);
+            if (!$stmt->rowCount()) {
+                $db->rollBack();
+                throw new InvalidArgumentException('This invoice or service has changed. Refresh the account.');
+            }
+            $db->commit();
+        } catch (Throwable $ex) {
+            if ($db->inTransaction()) $db->rollBack();
+            throw $ex;
+        }
         echo json_encode(['status' => 'success', 'message' => 'Invoice unlinked successfully']);
         exit;
     }
@@ -219,6 +237,7 @@ if (isset($_GET['serviceId']) && !empty($_GET['serviceId'])) {
             if ($cDetailVal != '' || (isset($consultingPayment[$i]) && $consultingPayment[$i] > 0) || (float)$tdsVal > 0 || (float)$shortVal > 0 || (float)$badVal > 0) {
                 $receiptId = (int)($consultingrowid[$i] ?? 0);
                 $choice = $invoiceChoices[$i] ?? '';
+                if (!$receiptId && $choice === '0') $choice = '';
                 $deleting = $receiptId && in_array($receiptId, $consultingDeleteRows);
                 $prior = null;
                 $lock = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
@@ -244,10 +263,6 @@ if (isset($_GET['serviceId']) && !empty($_GET['serviceId'])) {
                         $check->execute([$choice, $_GET['serviceId'], $_GET['customer_id']]);
                         if (!$check->fetchColumn()) throw new InvalidArgumentException('Choose an active invoice from this service.');
                     }
-                }
-                $hadPayment = $prior && ((float)$prior['consulting_payment_received'] || (float)$prior['tds_deducted'] || (float)$prior['short_settle'] || (float)$prior['bad_debt']);
-                if ($invoiceAware && !$hadPayment && !$deleting && $hasPayment && !(int)($choice === '' ? ($prior['invoice_id'] ?? 0) : $choice)) {
-                    throw new InvalidArgumentException('Choose the invoice for the new receipt.');
                 }
                 if ($cDetailVal == '') {
                     $cDetailVal = 'Payment';

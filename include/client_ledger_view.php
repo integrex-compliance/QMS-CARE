@@ -31,9 +31,23 @@ usort($ledgerServiceRows, function ($a, $b) {
 
     <section class="ledger-invoices" aria-label="Client invoices">
         <div class="ledger-card">
+            <?php
+            $ledgerIssuedCount = count($clientLedger['invoices']);
+            $ledgerUnlinkedCount = 0;
+            foreach ($clientLedger['invoices'] as $ledgerInvRow) {
+                if (empty($ledgerInvRow['service_id'])) $ledgerUnlinkedCount++;
+            }
+            $ledgerLinkedCount = $ledgerIssuedCount - $ledgerUnlinkedCount;
+            ?>
             <h4 class="ledger-section-title">
                 <span><i class="fa fa-file-text-o" aria-hidden="true"></i> Invoices</span>
-                <small class="ledger-count-pill"><?php echo count($clientLedger['invoices']); ?> issued</small>
+                <span class="ledger-header-pills">
+                    <small class="ledger-count-pill"><?php echo $ledgerIssuedCount; ?> issued</small>
+                    <small class="ledger-count-pill is-linked-pill"><?php echo $ledgerLinkedCount; ?> linked</small>
+                    <?php if ($ledgerUnlinkedCount > 0) { ?>
+                        <small class="ledger-count-pill is-unlinked-pill"><?php echo $ledgerUnlinkedCount; ?> unlinked</small>
+                    <?php } ?>
+                </span>
             </h4>
             <div class="table-responsive">
                 <table class="table table-hover ledger-invoice-table">

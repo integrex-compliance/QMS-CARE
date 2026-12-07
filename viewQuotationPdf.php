@@ -69,6 +69,7 @@ $statement = $db->prepare($quotationDetails);
 $statement->bindParam(':id', $_POST['quot_id']);
 $statement->execute();
 $quotInfo = $statement->fetch();
+if (!$quotInfo) { http_response_code(404); exit('Quotation not found.'); }
 
 $quotation_date = $quotInfo['quotation_date'];
 $service_string  = $quotInfo['firm_service'];

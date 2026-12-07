@@ -83,6 +83,11 @@ function legacyInvoicePayment(array $row) {
         'bank' => legacyInvoiceText($row['bank_ac'] ?? ''), 'label' => $label];
 }
 
+function paymentRecordedDecision(array $row, array $payment) {
+    if (!$payment['cash'] && !$payment['decided'] && $payment['cleared'] > 0) return null;
+    return legacyInvoiceMoney($row['consulting_amount_decided'] ?? '') === null ? null : $payment['decided'];
+}
+
 function legacyInvoiceCandidate(array $invoice, array $service, array $payments, array $firm, array $bankFirms) {
     if ((string)$invoice['customer_id'] !== (string)$service['customer_id']) return null;
     if (strtoupper($service['is_delete'] ?? 'N') === 'Y' || (isset($service['flow_active']) && (int)$service['flow_active'] === 0)) return null;

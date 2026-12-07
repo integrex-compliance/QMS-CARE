@@ -14,7 +14,7 @@
 <link rel="stylesheet" href="css/basic.css">
 <link rel="stylesheet" href="css/float-label.css">
 <link rel="stylesheet" href="css/editable-table.css">
-<link rel="stylesheet" href="css/top-header-clean.css?v=2.2">
+<link rel="stylesheet" href="css/top-header-clean.css?v=<?php echo filemtime(__DIR__ . '/css/top-header-clean.css'); ?>">
 <script type="text/javascript" src="js/jquery.dataTables.min.js"></script>
 <script type="text/javascript" src="js/dataTables.bootstrap.min.js"></script>
 <script src="js/form-fancy-control.js"></script>

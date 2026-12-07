@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/include/captcha.php';
 $name_of_your_site = "www.qmscare.com";
 $email_adress_reciever = "qmscare@gmail.com";
 //include('./loginmodalform.php');
@@ -17,8 +18,10 @@ $email_adress_reciever = "qmscare@gmail.com";
         <script src="css/bootstrap/js/jquery-ui.js"></script>
         <!-- SweetAlert2 for beautiful alerts -->
         <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+        <?php if (captchaEnabled()) { ?>
         <!-- Google reCAPTCHA v2 -->
         <script src="https://www.google.com/recaptcha/api.js" async defer></script>
+        <?php } ?>
         <!-- Google Fonts: Plus Jakarta Sans & Inter -->
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -621,6 +624,8 @@ $email_adress_reciever = "qmscare@gmail.com";
     <script type="text/javascript">
         // Enable login button after reCAPTCHA verification
         window.loginModalRecaptchaToken = '';
+        // The captcha is only checked when the .env file turns it on.
+        window.loginModalCaptchaEnabled = <?php echo captchaEnabled() ? 'true' : 'false'; ?>;
 
         function enableLoginBtn(token) {
             window.loginModalRecaptchaToken = token || '';
@@ -666,6 +671,7 @@ $email_adress_reciever = "qmscare@gmail.com";
             
             // reCAPTCHA v2 validation for login form
             $("#loginForm").submit(function(e) {
+                if (!window.loginModalCaptchaEnabled) return;   // the captcha is off
                 if (!window.loginModalRecaptchaToken) {
                     e.preventDefault();
                     Swal.fire({
@@ -725,9 +731,13 @@ $email_adress_reciever = "qmscare@gmail.com";
                                 <i class="fa fa-eye" id="toggleIcon"></i>
                             </span>
                         </div>
+                        <?php if (captchaEnabled()) { ?>
                         <!-- Google reCAPTCHA v2 -->
-                        <div class="g-recaptcha" data-sitekey="6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI" data-callback="enableLoginBtn" data-expired-callback="disableLoginBtn" style="margin: 15px 0; transform:scale(0.95); transform-origin:0 0;"></div>
+                        <div class="g-recaptcha" data-sitekey="<?php echo captchaSiteKey(); ?>" data-callback="enableLoginBtn" data-expired-callback="disableLoginBtn" style="margin: 15px 0; transform:scale(0.95); transform-origin:0 0;"></div>
                         <input type="submit" name="login" id="loginSubmitBtn" class="login loginmodal-submit" value="Please Verify Captcha" disabled style="opacity: 0.6; cursor: not-allowed;" />
+                        <?php } else { ?>
+                        <input type="submit" name="login" id="loginSubmitBtn" class="login loginmodal-submit" value="Login" />
+                        <?php } ?>
                     </form>                                        
                 </div>
             </div>

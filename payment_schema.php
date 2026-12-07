@@ -12,7 +12,7 @@ function paymentTableColumns(PDO $db, $table) {
 
 function receiptInvoiceSelect(array $invoices, $selected, $access, array $otherInvoices = []) {
     $html = '<select class="receipt-invoice-select" data-saved="' . (int)$selected . '" aria-label="Invoice for receipt"' . ($access === 'readonly' ? ' disabled' : '') . '>';
-    $html .= '<option value="0">Choose invoice</option>';
+    $html .= '<option value="0">No invoice</option>';
     foreach ($invoices as $invoice) {
         $id = (int)$invoice['invoice_id'];
         $label = ($invoice['firm_abbrevation'] ?: $invoice['firm_name']) . '/' . $invoice['invoice_no'];

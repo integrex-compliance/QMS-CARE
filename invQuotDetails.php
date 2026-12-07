@@ -84,6 +84,7 @@ if (isset($_GET['firmid']) && !empty($_GET['firmid'])) {
         $statement->bindParam(':id', $_GET['invoiceId']);
         $statement->execute();
         $invoiceInfo = $statement->fetch();
+        if (!$invoiceInfo) { http_response_code(404); echo 'null'; return; }
 
         $invService = "SELECT * FROM invoice_services WHERE invoice_ids = :id";
         $statement = $db->prepare($invService);
@@ -142,6 +143,7 @@ $nextInvoice = "SELECT * FROM invoice_details WHERE invoice_id = (SELECT MAX(inv
         $statement->bindParam(':id', $_GET['quotationId']);
         $statement->execute();
         $quotInfo = $statement->fetch();
+        if (!$quotInfo) { http_response_code(404); echo 'null'; return; }
 
         $quotCondition = "SELECT * FROM quotation_condition WHERE quotationid = :id";
         $statement = $db->prepare($quotCondition);

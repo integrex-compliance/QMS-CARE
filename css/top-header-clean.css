@@ -376,6 +376,124 @@
     transform: translateY(-50%) !important;
 }
 
+/* --- Sidebar Hover Flyout Submenu (e.g. Finance) --- */
+#sidebar > li.sidebar-has-submenu {
+    position: relative !important;
+}
+
+.sidebar-submenu-arrow {
+    order: 3 !important;
+    margin-left: 6px !important;
+    font-size: 12px !important;
+    color: #94a3b8 !important;
+    flex-shrink: 0 !important;
+    transition: transform 0.18s ease, color 0.18s ease !important;
+}
+
+#sidebar > li.sidebar-has-submenu:hover > a .sidebar-submenu-arrow,
+#sidebar > li.sidebar-has-submenu.is-open > a .sidebar-submenu-arrow,
+#sidebar > li.sidebar-has-submenu > a.active .sidebar-submenu-arrow {
+    color: #ffffff !important;
+    transform: translateX(2px) !important;
+}
+
+#wrapper:not(.active) .sidebar-submenu-arrow {
+    display: none !important;
+}
+
+.sidebar-submenu {
+    display: none !important;
+    position: fixed !important;
+    top: 0;
+    left: 180px;
+    z-index: 10050 !important;
+    min-width: 205px !important;
+    list-style: none !important;
+    margin: 0 !important;
+    padding: 6px !important;
+    background: linear-gradient(180deg, #0d172e 0%, #090e1a 100%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    border-radius: 10px !important;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45) !important;
+}
+
+/* Invisible hover bridge so diagonal pointer travel stays inside submenu */
+.sidebar-submenu::before {
+    content: "" !important;
+    position: absolute !important;
+    top: 0 !important;
+    bottom: 0 !important;
+    left: -10px !important;
+    width: 10px !important;
+    background: transparent !important;
+}
+
+#sidebar > li.sidebar-has-submenu.is-open > .sidebar-submenu {
+    display: block !important;
+}
+
+.sidebar-submenu-header {
+    padding: 4px 10px 6px !important;
+    margin-bottom: 4px !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+    font-size: 10px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.08em !important;
+    text-transform: uppercase !important;
+    color: #64748b !important;
+}
+
+.sidebar-submenu > li:not(.sidebar-submenu-header) {
+    margin: 2px 0 !important;
+    padding: 0 !important;
+}
+
+.sidebar-submenu > li > a {
+    display: flex !important;
+    align-items: center !important;
+    gap: 9px !important;
+    padding: 7px 10px !important;
+    border-radius: 7px !important;
+    color: #cbd5e1 !important;
+    font-size: 12.5px !important;
+    font-weight: 500 !important;
+    line-height: 1.25 !important;
+    text-decoration: none !important;
+    white-space: nowrap !important;
+    transition: background-color 0.15s ease, color 0.15s ease !important;
+}
+
+.sidebar-submenu > li > a i {
+    width: 16px !important;
+    text-align: center !important;
+    font-size: 12.5px !important;
+    color: #94a3b8 !important;
+    flex-shrink: 0 !important;
+}
+
+.sidebar-submenu > li > a:hover,
+.sidebar-submenu > li > a:focus {
+    background: rgba(255, 255, 255, 0.09) !important;
+    color: #ffffff !important;
+    text-decoration: none !important;
+}
+
+.sidebar-submenu > li > a:hover i,
+.sidebar-submenu > li > a:focus i {
+    color: #38bdf8 !important;
+}
+
+.sidebar-submenu > li > a.active {
+    background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%) !important;
+    color: #ffffff !important;
+    font-weight: 600 !important;
+    box-shadow: 0 2px 8px rgba(2, 132, 199, 0.4) !important;
+}
+
+.sidebar-submenu > li > a.active i {
+    color: #ffffff !important;
+}
+
 
 /* ==========================================================================
    2. TOP HEADER & NAVBAR STYLES
@@ -440,6 +558,68 @@
     display: flex;
     align-items: center;
     gap: 12px;
+}
+
+/* --- Page Tabs In The Top Bar --- */
+.top-header-tabs {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0 14px;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.top-header-tabs::-webkit-scrollbar {
+    display: none;
+}
+
+.top-header-tab {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 6px;
+    color: #475569 !important;
+    font-size: 12.5px;
+    font-weight: 600;
+    text-decoration: none !important;
+    white-space: nowrap;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.top-header-tab:hover {
+    background: #f1f5f9;
+    color: #0f294a !important;
+    text-decoration: none !important;
+}
+
+.top-header-tab.is-active {
+    background: #0f294a;
+    color: #ffffff !important;
+}
+
+.top-header-tab-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: 9px;
+    background: #e2e8f0;
+    color: #475569;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.top-header-tab.is-active .top-header-tab-count {
+    background: rgba(255, 255, 255, 0.2);
+    color: #ffffff;
 }
 
 /* --- Add Client Button (Primary Action) --- */

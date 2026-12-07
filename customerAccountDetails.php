@@ -17,6 +17,7 @@
     ensureCustomerServiceFlow($db);
     $serviceStagesByName = serviceTypeStageMap($db);
     if (empty($_SESSION['service_flow_csrf'])) $_SESSION['service_flow_csrf'] = bin2hex(random_bytes(32));
+    $paymentToday = (new DateTimeImmutable('today', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
     include './customerScripting.php';
     if (ctype_digit((string)($_GET['customerid'] ?? '')) && (int)$_GET['customerid'] > 0) {
         assignLegacyCustomerServices($db, $_GET['customerid']);
@@ -64,13 +65,13 @@
         #wrapper input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
         #wrapper input[type="number"]::-webkit-inner-spin-button,
         #wrapper input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-        .compact-invoicing-table { width: 100%; min-width: 0; }
-        .receipt-invoice-select { width: 100%; min-width: 0; margin-top: 3px; font-size: 11px; color: #334155; }
+        .compact-invoicing-table { width: 100%; min-width: 0; table-layout: fixed; }
+        .compact-payment-receipt-table { width: 100%; min-width: 0; table-layout: fixed; }
+        .receipt-invoice-select { width: 100%; min-width: 0; margin-top: 3px; font-size: 10px; color: #334155; }
         .service-payment-system-card:not(.show-receipt-links) .receipt-invoice-select,
-        .service-payment-system-card:not(.show-receipt-links) .invoice-due { display: none; }
-        .service-payment-system-card.show-receipt-links .compact-payment-receipt-table { table-layout: fixed; }
-        .btn-receipt-links[aria-expanded="true"] { color: #1e40af; background: #eff6ff; }
-        .invoice-firm-name { font-size: 11px; font-weight: 600; color: #334155; line-height: 1.35; overflow-wrap: anywhere; }
+        .service-payment-system-card:not(.show-receipt-links) .invoice-due { display: none !important; }
+        .btn-receipt-links[aria-expanded="true"] { color: #1e40af; background: #eff6ff; border-color: #93c5fd; }
+        .invoice-firm-name { font-size: 11px; font-weight: 600; color: #334155; line-height: 1.3; overflow-wrap: break-word; word-break: normal; }
     </style>
     <?php
 
@@ -126,19 +127,6 @@
                 $svcInvStmt->bindParam(':service_id', $serviceId);
                 $svcInvStmt->execute();
                 $currentServiceInvoices = $svcInvStmt->fetchAll(PDO::FETCH_ASSOC);
-                // Invoices the mapping engine places on this service are shown
-                // here as well, marked as suggested, so the invoice raised on
-                // the audit date is never missing from its own service.
-                $suggestedInvoices = [];
-                foreach ($suggestedInvoiceService as $suggestedInvoiceId => $suggestedServiceId) {
-                    if ((int)$suggestedServiceId !== (int)$serviceId) continue;
-                    $suggested = $suggestedInvoiceRows[(int)$suggestedInvoiceId] ?? null;
-                    if (!$suggested || (int)($suggested['service_id'] ?? 0)) continue;
-                    $suggested['suggested_service'] = (int)$serviceId;
-                    $suggested['suggested'] = true;
-                    $suggestedInvoices[] = $suggested;
-                }
-                $currentServiceInvoices = array_merge($currentServiceInvoices, $suggestedInvoices);
                 $svcTotalInvoiced = 0;
                 foreach ($currentServiceInvoices as $invItem) {
                     $svcTotalInvoiced += (float)$invItem['total_amount'];
@@ -166,6 +154,8 @@
 
                 // Separate Consulting & Payment Totals
                 $consultTotalDecided = 0;
+                $hasAgreement = false;
+                $agreementEligible = substr((string)($service1['created_at'] ?? ''), 0, 10) <= $paymentToday;
                 $consultTotalReceived = 0;
                 $consultTotalTds = 0;
                 $consultTotalShortSettle = 0;
@@ -173,13 +163,17 @@
                 if (!empty($consultingList)) {
                     foreach ($consultingList as $conItem) {
                         $payment = legacyInvoicePayment($conItem);
-                        $cDec = (legacyInvoiceMoney($conItem['consulting_amount_decided'] ?? '') ?? 0) / 100;
+                        $decision = paymentRecordedDecision($conItem, $payment);
+                        if ($agreementEligible && $decision !== null) {
+                            $hasAgreement = true;
+                            $consultTotalDecided += $decision / 100;
+                        }
+                        if (substr((string)($conItem['consulting_deposit_date'] ?? ''), 0, 10) > $paymentToday) continue;
                         $cRcv = $payment['cash'] / 100;
                         $cTds = $payment['tds'] / 100;
                         $cShort = $payment['short'] / 100;
                         $cBad = $payment['loss'] / 100;
 
-                        $consultTotalDecided += $cDec;
                         $consultTotalReceived += $cRcv;
                         $consultTotalTds += $cTds;
                         $consultTotalShortSettle += $cShort;
@@ -187,11 +181,19 @@
                     }
                 }
                 $effectiveCleared = $consultTotalReceived + $consultTotalTds + $consultTotalShortSettle + $consultTotalBadDebt;
-                $targetAmount = $svcTotalInvoiced;
-                $paymentDiff = $targetAmount - $effectiveCleared;
-                $paymentBalance = max(0, $paymentDiff);
-                $paymentExcess = ($effectiveCleared > $targetAmount) ? ($effectiveCleared - $targetAmount) : 0;
-                $isMatched = ($targetAmount > 0 && abs($paymentDiff) < 0.01);
+                if ($svcTotalInvoiced <= 0) {
+                    // No invoice on this service: cannot be due; any cleared payment is excess.
+                    $targetAmount = 0;
+                    $paymentBalance = 0;
+                    $paymentExcess = round($effectiveCleared, 2);
+                    $isMatched = false;
+                } else {
+                    $targetAmount = round($svcTotalInvoiced, 2);
+                    $paymentDiff = round($targetAmount - $effectiveCleared, 2);
+                    $paymentBalance = max(0, $paymentDiff);
+                    $paymentExcess = max(0, -$paymentDiff);
+                    $isMatched = ($targetAmount > 0 && abs($paymentDiff) < 0.01);
+                }
                 $consultInvoiceBalance = $paymentBalance;
 
                 $svcTotalDecided = $cbTotalDecided + $consultTotalDecided;
@@ -262,22 +264,15 @@
             foreach ($giveninvoices as $ledgerInvoice) {
                 $ledgerInvoiceId = (int)$ledgerInvoice['invoice_id'];
                 $ledgerSavedService = (int)($ledgerInvoice['service_id'] ?? 0);
-                if ($ledgerSavedService) {
+                if ($ledgerSavedService && isset($ledgerServiceLabels[$ledgerSavedService])) {
                     $ledgerInvoiceServices[$ledgerInvoiceId] = ['service_id' => $ledgerSavedService,
-                        'label' => $ledgerServiceLabels[$ledgerSavedService] ?? ('Service #' . $ledgerSavedService),
+                        'label' => $ledgerServiceLabels[$ledgerSavedService],
                         'suggested' => false];
-                    continue;
-                }
-                $ledgerSuggestedService = (int)($suggestedInvoiceService[$ledgerInvoiceId] ?? 0);
-                if ($ledgerSuggestedService) {
-                    $ledgerInvoiceServices[$ledgerInvoiceId] = ['service_id' => $ledgerSuggestedService,
-                        'label' => $ledgerServiceLabels[$ledgerSuggestedService] ?? ('Service #' . $ledgerSuggestedService),
-                        'suggested' => true];
                 }
             }
             $clientLedger = loadClientLedger($db, $_GET['customerid'], $giveninvoices, $ledgerInvoiceServices);
 
-            $unassignedSql = "SELECT inv.invoice_id, inv.firm_id, inv.customer_id, inv.service_id, inv.customer_name, inv.invoice_no, inv.invoice_date, inv.net_price, inv.total_amount, inv.svc_desc, cf.firm_name, cf.firm_abbrevation FROM invoice_details inv LEFT JOIN consulting_firm cf ON inv.firm_id = cf.consulting_firm_id WHERE inv.customer_id = :customer AND (inv.service_id IS NULL OR inv.service_id = '' OR inv.service_id = 0) AND inv.is_deleted = 'No' ORDER BY inv.invoice_date DESC, inv.invoice_id DESC";
+            $unassignedSql = "SELECT inv.invoice_id, inv.firm_id, inv.customer_id, inv.service_id, inv.customer_name, inv.invoice_no, inv.invoice_date, inv.net_price, inv.total_amount, inv.svc_desc, cf.firm_name, cf.firm_abbrevation FROM invoice_details inv LEFT JOIN consulting_firm cf ON inv.firm_id = cf.consulting_firm_id WHERE inv.customer_id = :customer AND inv.is_deleted = 'No' AND (inv.service_id IS NULL OR inv.service_id = 0 OR NOT EXISTS (SELECT 1 FROM services s LEFT JOIN customer_service_flow f ON f.service_id = s.service_id AND f.customer_id = s.customer_id WHERE s.service_id = inv.service_id AND s.customer_id = inv.customer_id AND COALESCE(s.is_delete,'N') <> 'Y' AND COALESCE(f.active,1) = 1)) ORDER BY inv.invoice_date DESC, inv.invoice_id DESC";
             $unassignedStmt = $db->prepare($unassignedSql);
             $unassignedStmt->bindParam(':customer', $_GET["customerid"]);
             $unassignedStmt->execute();
@@ -684,19 +679,6 @@
                 $svcInvStmt->bindParam(':service_id', $serviceId);
                 $svcInvStmt->execute();
                 $currentServiceInvoices = $svcInvStmt->fetchAll(PDO::FETCH_ASSOC);
-                // Invoices the mapping engine places on this service are shown
-                // here as well, marked as suggested, so the invoice raised on
-                // the audit date is never missing from its own service.
-                $suggestedInvoices = [];
-                foreach ($suggestedInvoiceService as $suggestedInvoiceId => $suggestedServiceId) {
-                    if ((int)$suggestedServiceId !== (int)$serviceId) continue;
-                    $suggested = $suggestedInvoiceRows[(int)$suggestedInvoiceId] ?? null;
-                    if (!$suggested || (int)($suggested['service_id'] ?? 0)) continue;
-                    $suggested['suggested_service'] = (int)$serviceId;
-                    $suggested['suggested'] = true;
-                    $suggestedInvoices[] = $suggested;
-                }
-                $currentServiceInvoices = array_merge($currentServiceInvoices, $suggestedInvoices);
                 $svcTotalInvoiced = 0;
                 foreach ($currentServiceInvoices as $invItem) {
                     $svcTotalInvoiced += (float)$invItem['total_amount'];
@@ -724,6 +706,8 @@
 
                 // Separate Consulting & Payment Totals (per service)
                 $consultTotalDecided = 0;
+                $hasAgreement = false;
+                $agreementEligible = substr((string)($service1['created_at'] ?? ''), 0, 10) <= $paymentToday;
                 $consultTotalReceived = 0;
                 $consultTotalTds = 0;
                 $consultTotalShortSettle = 0;
@@ -731,13 +715,17 @@
                 if (!empty($consultingList)) {
                     foreach ($consultingList as $conItem) {
                         $payment = legacyInvoicePayment($conItem);
-                        $cDec = (legacyInvoiceMoney($conItem['consulting_amount_decided'] ?? '') ?? 0) / 100;
+                        $decision = paymentRecordedDecision($conItem, $payment);
+                        if ($agreementEligible && $decision !== null) {
+                            $hasAgreement = true;
+                            $consultTotalDecided += $decision / 100;
+                        }
+                        if (substr((string)($conItem['consulting_deposit_date'] ?? ''), 0, 10) > $paymentToday) continue;
                         $cRcv = $payment['cash'] / 100;
                         $cTds = $payment['tds'] / 100;
                         $cShort = $payment['short'] / 100;
                         $cBad = $payment['loss'] / 100;
 
-                        $consultTotalDecided += $cDec;
                         $consultTotalReceived += $cRcv;
                         $consultTotalTds += $cTds;
                         $consultTotalShortSettle += $cShort;
@@ -745,24 +733,31 @@
                     }
                 }
                 $effectiveCleared = $consultTotalReceived + $consultTotalTds + $consultTotalShortSettle + $consultTotalBadDebt;
-                $targetAmount = $svcTotalInvoiced;
-                $paymentDiff = $targetAmount - $effectiveCleared;
-                $paymentBalance = max(0, $paymentDiff);
-                $paymentExcess = ($effectiveCleared > $targetAmount) ? ($effectiveCleared - $targetAmount) : 0;
+                if ($svcTotalInvoiced <= 0) {
+                    // No invoice on this service: cannot be due; any cleared payment is excess.
+                    $targetAmount = 0;
+                    $paymentBalance = 0;
+                    $paymentExcess = round($effectiveCleared, 2);
+                    $isMatched = false;
+                } else {
+                    $targetAmount = round($svcTotalInvoiced, 2);
+                    $paymentDiff = round($targetAmount - $effectiveCleared, 2);
+                    $paymentBalance = max(0, $paymentDiff);
+                    $paymentExcess = max(0, -$paymentDiff);
+                    $isMatched = ($targetAmount > 0 && abs($paymentDiff) < 0.01);
+                }
                 $otherInvoices = array_filter($giveninvoices, function ($inv) use ($serviceId) {
                     return !empty($inv['linked_service_type']) && (int)$inv['service_id'] !== (int)$serviceId;
                 });
                 $invoiceDue = [];
                 foreach ($currentServiceInvoices as $inv) $invoiceDue[$inv['invoice_id']] = (int)round($inv['total_amount'] * 100);
-                $needsInvoice = false;
                 foreach ($consultingList as $receipt) {
+                    if (substr((string)($receipt['consulting_deposit_date'] ?? ''), 0, 10) > $paymentToday) continue;
                     $cleared = legacyInvoicePayment($receipt)['cleared'];
                     if (!$cleared) continue;
                     $id = $receipt['invoice_id'] ?? 0;
                     if (isset($invoiceDue[$id])) $invoiceDue[$id] -= $cleared;
-                    else $needsInvoice = true;
                 }
-                $isMatched = ($targetAmount > 0 && abs($paymentDiff) < 0.01);
                 $consultInvoiceBalance = $paymentBalance;
 
                 $svcTotalDecided = $cbTotalDecided + $consultTotalDecided;
@@ -1098,7 +1093,7 @@
 
                                 <div class="payment-system-content-body">
                                     <!-- Green Outline Card Matching Image 2 -->
-                                    <div class="service-payment-system-card <?php echo $isMatched ? 'is-matched' : ($paymentExcess > 0 ? 'is-excess' : ($targetAmount > 0 ? 'has-due' : '')); ?>" id="service-payment-system-<?php echo $serviceId; ?>" style="background: #ffffff; border: 1.5px solid <?php echo $isMatched ? '#22c55e' : ($paymentExcess > 0 ? '#f59e0b' : '#cbd5e1'); ?>; border-radius: 6px; padding: 6px 8px; margin-bottom: 6px; box-shadow: 0 1px 3px rgba(0,0,0,0.03); width: 100%;">
+                                    <div class="service-payment-system-card <?php echo $isMatched ? 'is-matched' : ($paymentExcess > 0 ? 'is-excess' : ($targetAmount > 0 ? 'has-due' : '')); ?>" data-payment-today="<?= $paymentToday ?>" data-agreement-eligible="<?= (int)$agreementEligible ?>" id="service-payment-system-<?php echo $serviceId; ?>" style="background: #ffffff; border: 1.5px solid <?php echo $isMatched ? '#22c55e' : ($paymentExcess > 0 ? '#f59e0b' : '#cbd5e1'); ?>; border-radius: 6px; padding: 6px 8px; margin-bottom: 6px; box-shadow: 0 1px 3px rgba(0,0,0,0.03); width: 100%;">
                                         <div class="row payment-columns-flex" style="margin: 0; display: flex; flex-wrap: nowrap; gap: 8px; align-items: stretch; width: 100%;">
 
                                             <!-- ==============================================
@@ -1164,10 +1159,10 @@
                                                         <thead>
                                                             <tr style="font-size: 9.5px; color: #64748b; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase;">
                                                                 <th scope="col" style="padding: 2px 3px; border: none; width: 24%;">CONSULTING FIRM</th>
-                                                                <th scope="col" style="padding: 2px 3px; border: none; width: 24%;">INVOICE NO.</th>
-                                                                <th scope="col" style="padding: 2px 3px; border: none; width: 18%;">DATE</th>
-                                                                <th scope="col" style="padding: 2px 3px; border: none; width: 17%; text-align: right;">TAXABLE AMT.</th>
-                                                                <th scope="col" style="padding: 2px 3px; border: none; width: 17%; text-align: right;">GROSS AMT.</th>
+                                                                <th scope="col" style="padding: 2px 3px; border: none; width: 25%;">INVOICE NO.</th>
+                                                                <th scope="col" style="padding: 2px 3px; border: none; width: 19%;">DATE</th>
+                                                                <th scope="col" style="padding: 2px 3px; border: none; width: 16%; text-align: right;">TAXABLE AMT.</th>
+                                                                <th scope="col" style="padding: 2px 3px; border: none; width: 16%; text-align: right;">GROSS AMT.</th>
                                                             </tr>
                                                         </thead>
                                                         <tbody>
@@ -1181,17 +1176,19 @@
                                                                             <div class="invoice-firm-name"><?php echo htmlspecialchars(trim((string)($sInv['firm_name'] ?? '')) ?: 'Firm unavailable', ENT_QUOTES, 'UTF-8'); ?></div>
                                                                         </td>
                                                                         <td style="padding: 2px 4px; border: none;">
-                                                                            <span class="inv-pill" style="border: 1px solid #86efac; background: #f0fdf4; border-radius: 4px; padding: 1px 6px; display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; color: #166534;">
-                                                                                <span title="<?php echo htmlspecialchars($sInv['firm_abbrevation'] . '/' . $sInv['invoice_no']); ?>"><?php echo htmlspecialchars($sInv['firm_abbrevation'] . '/' . $sInv['invoice_no']); ?></span>
+                                                                            <span class="inv-pill" style="border: 1px solid #86efac; background: #f0fdf4; border-radius: 4px; padding: 1px 4px; display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; font-weight: 600; color: #166534; max-width: 100%;">
+                                                                                <span class="inv-pill-code" title="<?php echo htmlspecialchars($sInv['firm_abbrevation'] . '/' . $sInv['invoice_no']); ?>" style="min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"><?php echo htmlspecialchars($sInv['firm_abbrevation'] . '/' . $sInv['invoice_no']); ?></span>
                                                                                 <a class="viewInvoice" data-id="<?php echo $sInv['invoice_id']; ?>" data-invoice="<?php echo $sInv['invoice_no']; ?>" data-customer="<?php echo $sInv['customer_id']; ?>" title="View / Print PDF" style="cursor: pointer;">
                                                                                     <i class="fa fa-file-pdf-o" style="color: #ef4444; font-size: 11px;"></i>
                                                                                 </a>
                                                                                 <a class="editInvoice" data-id="<?php echo $sInv['invoice_id']; ?>" data-firm="<?php echo $sInv['firm_id']; ?>" data-customer="<?php echo $sInv['customer_id']; ?>" title="Edit Invoice" style="cursor: pointer;">
                                                                                     <i class="fa fa-pencil-square-o" style="color: #2563eb; font-size: 11px;"></i>
                                                                                 </a>
-                                                                                <a href="javascript:void(0)" class="unlinkInvoiceAction" data-service-id="<?php echo (int)$serviceId; ?>" data-invoice-id="<?php echo $sInv['invoice_id']; ?>" data-customer-id="<?php echo $sInv['customer_id']; ?>" title="Unlink from this service" style="cursor: pointer;">
-                                                                                    <i class="fa fa-chain-broken" style="color: #94a3b8; font-size: 9.5px;"></i>
-                                                                                </a>
+                                                                                <?php if (empty($sInv['suggested'])) { ?>
+                                                                                    <a href="javascript:void(0)" class="unlinkInvoiceAction" data-service-id="<?php echo (int)$serviceId; ?>" data-invoice-id="<?php echo $sInv['invoice_id']; ?>" data-customer-id="<?php echo $sInv['customer_id']; ?>" title="Unlink from this service" style="cursor: pointer;">
+                                                                                        <i class="fa fa-chain-broken" style="color: #94a3b8; font-size: 9.5px;"></i>
+                                                                                    </a>
+                                                                                <?php } ?>
                                                                             </span>
                                                                         </td>
                                                                         <td style="padding: 2px 4px; border: none;">
@@ -1209,7 +1206,7 @@
                                                                                 <?php echo number_format($invGross, 2, '.', ''); ?>
                                                                             </div>
                                                                             <?php $due = $invoiceDue[$sInv['invoice_id']]; ?>
-                                                                            <small class="invoice-due"><?php echo ($due < 0 ? 'Exceed Payment ' : 'Due Amount ') . '&#8377;' . number_format(abs($due) / 100, 2); ?></small>
+                                                                            <small class="invoice-due"><?php echo ($due < 0 ? 'Excess ' : 'Due ') . '&#8377;' . number_format(abs($due) / 100, 2); ?></small>
                                                                             <?php if (!empty($sInv['suggested']) && paymentCanManageLinks()) { ?>
                                                                                 <a href="javascript:void(0)" class="linkInvoiceAction" data-invoice-id="<?php echo (int)$sInv['invoice_id']; ?>" data-service-id="<?php echo (int)$serviceId; ?>" data-customer-id="<?php echo htmlspecialchars($sInv['customer_id']); ?>" title="Link this invoice to this service" style="display: block; font-size: 10.5px; font-weight: 700; color: #1d4ed8;">Link to this service</a>
                                                                             <?php } ?>
@@ -1282,11 +1279,11 @@
                                                     <table class="table compact-payment-receipt-table service_details" id="consulting_table_<?php echo $serviceId; ?>" style="margin-bottom: 0; width: 100%; min-width: 0; border-collapse: separate; border-spacing: 0 3px;">
                                                         <thead>
                                                             <tr style="font-size: 9.5px; color: #64748b; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase;">
-                                                                <th style="padding: 2px 3px; border: none; width: 19%;">AMOUNT RECEIVED</th>
-                                                                <th style="padding: 2px 3px; border: none; width: 14%;">TDS DEDUCTED</th>
+                                                                <th style="padding: 2px 3px; border: none; width: 22%;">AMOUNT RECEIVED</th>
+                                                                <th style="padding: 2px 3px; border: none; width: 15%;">TDS DEDUCTED</th>
                                                                 <th style="padding: 2px 3px; border: none; width: 19%;">RECEIVED DATE</th>
                                                                 <th style="padding: 2px 3px; border: none; width: 22%;">INSTRUMENT</th>
-                                                                <th style="padding: 2px 3px; border: none; width: 21%;">BANK A/C</th>
+                                                                <th style="padding: 2px 3px; border: none; width: 17%;">BANK A/C</th>
                                                                 <th style="padding: 2px 3px; border: none; width: 5%; text-align: center;"><i class="fa fa-trash-o" style="color: #94a3b8;"></i></th>
                                                             </tr>
                                                         </thead>
@@ -1362,7 +1359,7 @@
                                                                             <?php } ?>
                                                                         </td>
                                                                         <input type="hidden" data-row-id="<?php echo $serviceId; ?>" class="consultingContractDetails" name="consultingContractDetails" value="<?php echo htmlspecialchars($cLabel ?: 'Payment'); ?>" />
-                                                                        <input type="hidden" data-row-id="<?php echo $serviceId; ?>" class="consultingAmountDecided" name="consultingAmountDecided" value="<?php echo $cDec; ?>" />
+                                                                        <input type="hidden" data-row-id="<?php echo $serviceId; ?>" class="consultingAmountDecided" data-has-decision="<?= (int)(paymentRecordedDecision($consult, $payment) !== null) ?>" name="consultingAmountDecided" value="<?php echo $cDec; ?>" />
                                                                         <input type="hidden" data-row-id="<?php echo $serviceId; ?>" class="consultingBalance" name="consultingBalance" value="0" />
                                                                         <input type="hidden" data-row-id="<?php echo $serviceId; ?>" class="consultingShortSettle" name="consultingShortSettle" value="<?php echo $cShort; ?>" />
                                                                         <input type="hidden" data-row-id="<?php echo $serviceId; ?>" class="consultingBadDebt" name="consultingBadDebt" value="<?php echo $cBad; ?>" />
@@ -1416,6 +1413,7 @@
 
                                                 <!-- Payment Footer Chips Matching Image 2 -->
                                                 <div class="payment-footer-chips-row" style="display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 4px; padding-top: 4px; border-top: 1px dashed #e2e8f0; font-size: 10.5px;">
+                                                    <span class="chip-item">AMOUNT DECIDED: &#8377;<span class="val-decided-total"><?php echo number_format($consultTotalDecided, 2); ?></span></span>
                                                     <span class="chip-item chip-received" style="color: #059669; font-weight: 700;">
                                                         RECEIVED TOTAL: ₹<span class="val-received-total"><?php echo number_format($consultTotalReceived, 2); ?></span>
                                                     </span>
@@ -1425,7 +1423,7 @@
                                                     <span class="chip-item chip-short" style="color: #7c3aed; font-weight: 700;">
                                                         SHORT SETTLE: ₹<span class="val-short-total"><?php echo number_format($consultTotalShortSettle, 2); ?></span>
                                                     </span>
-                                                    <span class="chip-item chip-loss" style="color: #dc2626; font-weight: 700;">
+                                                    <span class="chip-item chip-loss" style="color: #dc2626; font-weight: 700;<?php echo round($consultTotalBadDebt, 2) > 0 ? '' : ' display: none;'; ?>">
                                                         BAD DEBT: ₹<span class="val-loss-total"><?php echo number_format($consultTotalBadDebt, 2); ?></span>
                                                     </span>
                                                     <span class="chip-matched-status" style="margin-left: auto;">
@@ -3287,8 +3285,8 @@ table.compact-payment-table.service_details tbody td {
     overflow: visible !important;
 }
 .service-payment-system-card .invoicing-column {
-    flex: 0 0 39% !important;
-    max-width: 39% !important;
+    flex: 0 0 40% !important;
+    max-width: 40% !important;
 }
 .service-payment-system-card .payment-column {
     flex: 1 1 0 !important;
@@ -3427,26 +3425,31 @@ table.compact-payment-table.service_details tbody td {
     border-collapse: collapse !important;
     border-spacing: 0 !important;
     width: 100% !important;
+    table-layout: fixed !important;
     margin-bottom: 0 !important;
 }
 .service-payment-system-card .compact-invoicing-table thead th,
 .service-payment-system-card .compact-payment-receipt-table thead th {
     background: #ffffff !important;
     color: #475569 !important;
-    font-size: 9px !important;
+    font-size: 8.8px !important;
     font-weight: 700 !important;
     letter-spacing: 0.02em !important;
     text-transform: uppercase !important;
-    line-height: 1.2 !important;
-    padding: 4px 4px !important;
-    white-space: nowrap !important;
+    line-height: 1.15 !important;
+    padding: 4px 3px !important;
+    white-space: normal !important;
+    overflow-wrap: break-word !important;
+    vertical-align: middle !important;
     text-align: center !important;
     border: none !important;
     border-right: 1px solid #e2e8f0 !important;
     border-bottom: 1.5px solid #cbd5e1 !important;
 }
 .service-payment-system-card .compact-invoicing-table thead th:last-child,
-.service-payment-system-card .compact-payment-receipt-table thead th:last-child {
+.service-payment-system-card .compact-payment-receipt-table thead th:last-child,
+.service-payment-system-card .compact-invoicing-table thead th:last-of-type,
+.service-payment-system-card .compact-payment-receipt-table thead th:last-of-type {
     border-right: none !important;
 }
 .service-payment-system-card .compact-invoicing-table tbody td,
@@ -3457,10 +3460,72 @@ table.compact-payment-table.service_details tbody td {
     border: none !important;
     border-right: 1px solid #e2e8f0 !important;
     border-bottom: 1px solid #e2e8f0 !important;
+    min-width: 0 !important;
 }
 .service-payment-system-card .compact-invoicing-table tbody td:last-child,
-.service-payment-system-card .compact-payment-receipt-table tbody td:last-child {
+.service-payment-system-card .compact-payment-receipt-table tbody td:last-child,
+.service-payment-system-card .compact-invoicing-table tbody td:last-of-type,
+.service-payment-system-card .compact-payment-receipt-table tbody td:last-of-type {
     border-right: none !important;
+}
+.service-payment-system-card.show-receipt-links .compact-invoicing-table tbody td,
+.service-payment-system-card.show-receipt-links .compact-payment-receipt-table tbody td {
+    vertical-align: top !important;
+    padding-top: 4px !important;
+    padding-bottom: 4px !important;
+}
+.service-payment-system-card.show-receipt-links .compact-payment-receipt-table tbody td:last-of-type {
+    padding-top: 7px !important;
+}
+.servicebox-data .service-payment-system-card select.receipt-invoice-select {
+    display: block !important;
+    flex: none !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    height: 21px !important;
+    min-height: 21px !important;
+    max-height: 21px !important;
+    margin-top: 3px !important;
+    padding: 0 16px 0 5px !important;
+    font-size: 10px !important;
+    font-weight: 500 !important;
+    line-height: 19px !important;
+    color: #334155 !important;
+    background-color: #ffffff !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 4px !important;
+    background-position: right 5px center !important;
+    background-size: 7px 4px !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+}
+.servicebox-data .service-payment-system-card select.receipt-invoice-select:focus {
+    border: 1px solid #3b82f6 !important;
+    outline: none !important;
+    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.15) !important;
+}
+.servicebox-data .service-payment-system-card select.receipt-invoice-select:disabled {
+    background-color: #f8fafc !important;
+    color: #64748b !important;
+}
+.servicebox-data .service-payment-system-card:not(.show-receipt-links) select.receipt-invoice-select,
+.servicebox-data .service-payment-system-card:not(.show-receipt-links) .invoice-due {
+    display: none !important;
+}
+.service-payment-system-card .invoice-due {
+    display: block;
+    margin-top: 2px;
+    font-size: 9.5px;
+    font-weight: 600;
+    line-height: 1.2;
+    color: #64748b;
+    text-align: right;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 .service-payment-system-card.is-matched .compact-invoicing-table tbody tr.inv-data-row td,
 .service-payment-system-card.is-matched .compact-payment-receipt-table tbody tr.consulting_subsection:not(.row-is-loss):not(.row-is-short) td {
@@ -3574,13 +3639,14 @@ table.compact-payment-table.service_details tbody td {
     border: 1px solid #cbd5e1 !important;
     background: #f8fafc !important;
     border-radius: 4px !important;
-    padding: 1px 6px !important;
+    padding: 1px 4px !important;
     display: inline-flex !important;
     align-items: center !important;
-    gap: 4px !important;
-    font-size: 11px !important;
+    gap: 3px !important;
+    font-size: 10.5px !important;
     font-weight: 600 !important;
     color: #334155 !important;
+    max-width: 100% !important;
 }
 .service-payment-system-card.is-matched .inv-pill {
     border-color: #86efac !important;
@@ -3590,10 +3656,13 @@ table.compact-payment-table.service_details tbody td {
 .inv-cell-box {
     border: 1px solid #cbd5e1 !important;
     border-radius: 4px !important;
-    padding: 1px 5px !important;
-    font-size: 11px !important;
+    padding: 1px 4px !important;
+    font-size: 10.5px !important;
     line-height: 18px !important;
     background: #ffffff !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
 }
 .inv-cell-box.inv-gross-box {
     border-color: #cbd5e1 !important;

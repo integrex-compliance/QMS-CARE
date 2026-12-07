@@ -2652,7 +2652,11 @@ $('body').on('change', 'input[name="taxTypeEdit"]', function () {
                         $('.serviceString').append('<option value="' + data[0][key]['service_desc'] + '">' + data[0][key]['service_desc'] + '</option>');
                     }
 //                    alert(data[1]['invoice_date']);
-                    $('.preQotDate').val(moment(data[2]['quotation_date']).format('DD.MM.YYYY'));
+                    if (data && data[2] && data[2]['quotation_date']) {
+                        $('.preQotDate').val(moment(data[2]['quotation_date']).format('DD.MM.YYYY'));
+                    } else {
+                        $('.preQotDate').val('');
+                    }
 //                    alert($('.preInvDate').val());
                 },
                 error: function (data, status, err) {

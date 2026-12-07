@@ -51,16 +51,17 @@ $db->exec("INSERT INTO invoice_details VALUES
 $insertReceipt = $db->prepare('INSERT INTO consulting (consulting_id,service_id,invoice_id,consulting_payment_received,
     consulting_deposit_date,consulting_fees,consulting_comment,consulting_chque_details,bank_ac,consulting_amount_decided,
     tds_deducted,short_settle,bad_debt,is_delete) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
-foreach ([[1,11,2,'200','2023-12-31','Advance','','','','0','0','0','0','N'],
-    [2,11,2,'100','2024-01-01','TDS','','','','0','0','0','0','N'],
-    [3,11,1,'500','2024-02-01','Payment','','','','0','0','0','0','N'],
-    [4,11,3,'175','2024-02-02','Payment','','','','0','10','5','10','N'],
-    [5,12,null,'400','2023-03-01','Payment','','','','0','0','0','0','N'],
-    [6,11,2,'100','2026-12-03','Payment','','','','0','0','0','0','N'],
-    [7,11,2,'20','2026-12-01','Payment','','','','0','0','0','0','Y'],
-    [8,13,null,'0','2023-01-01','Payment','','','','0','0','0','0','N'],
-    [9,21,11,'120','2025-01-01','Payment','','','','0','0','0','0','N'],
-    [10,11,null,'300','2024-02-05','Payment','','','','0','0','0','0','N']] as $row) $insertReceipt->execute($row);
+// Legacy receipts have no recorded agreement and retain invoice-based dues.
+foreach ([[1,11,2,'200','2023-12-31','Advance','','','',null,'0','0','0','N'],
+    [2,11,2,'100','2024-01-01','TDS','','','',null,'0','0','0','N'],
+    [3,11,1,'500','2024-02-01','Payment','','','',null,'0','0','0','N'],
+    [4,11,3,'175','2024-02-02','Payment','','','',null,'10','5','10','N'],
+    [5,12,null,'400','2023-03-01','Payment','','','',null,'0','0','0','N'],
+    [6,11,2,'100','2026-12-03','Payment','','','',null,'0','0','0','N'],
+    [7,11,2,'20','2026-12-01','Payment','','','',null,'0','0','0','Y'],
+    [8,13,null,'0','2023-01-01','Payment','','','',null,'0','0','0','N'],
+    [9,21,11,'120','2025-01-01','Payment','','','',null,'0','0','0','N'],
+    [10,11,null,'300','2024-02-05','Payment','','','',null,'0','0','0','N']] as $row) $insertReceipt->execute($row);
 
 $r = loadDuePaymentReport($db, '2026-12-02');
 $due = array_column($r['due'], null, 'service_id');

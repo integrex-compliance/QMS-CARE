@@ -1,3 +1,6 @@
+<?php
+require_once __DIR__ . '/include/captcha.php';
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -9,8 +12,10 @@
     <link href="default.css" rel="stylesheet" type="text/css" media="all" />
     <link href="css/login-modern.css" rel="stylesheet" type="text/css" media="all" />
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <?php if (captchaEnabled()) { ?>
     <!-- Google reCAPTCHA v2 -->
     <script src="https://www.google.com/recaptcha/api.js" async defer></script>
+    <?php } ?>
 </head>
 <body>
     <?php
@@ -160,11 +165,12 @@
                             <a href="#" class="forgot-password" onclick="showForgotPasswordAlert(event)">Forgot Password?</a>
                         </div>
 
+                        <?php if (captchaEnabled()) { ?>
                         <!-- Google reCAPTCHA v2 -->
                         <div class="form-group recaptcha-wrapper">
                             <div
                                 class="g-recaptcha"
-                                data-sitekey="6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI"
+                                data-sitekey="<?php echo captchaSiteKey(); ?>"
                                 data-callback="enableLoginPageBtn"
                                 data-expired-callback="disableLoginPageBtn"
                             ></div>
@@ -174,6 +180,12 @@
                             <span>Please Verify Captcha</span>
                             <i class="fas fa-shield-alt"></i>
                         </button>
+                        <?php } else { ?>
+                        <button type="submit" name="login" id="loginPageSubmitBtn" class="login-btn">
+                            <span>Login to Account</span>
+                            <i class="fas fa-arrow-right"></i>
+                        </button>
+                        <?php } ?>
                     </form>
 
                     <div class="login-footer">
@@ -192,6 +204,8 @@
         // Use the token passed to THIS widget's callback, instead of grecaptcha.getResponse()
         // which can return the first widget's response.
         window.loginPageRecaptchaToken = '';
+        // The captcha is only checked when the .env file turns it on.
+        window.loginPageCaptchaEnabled = <?php echo captchaEnabled() ? 'true' : 'false'; ?>;
 
         function enableLoginPageBtn(token) {
             window.loginPageRecaptchaToken = token || '';
@@ -261,6 +275,7 @@
             if (loginForm) {
                 loginForm.addEventListener('submit', function(e) {
                     // Use widget-specific token (see enableLoginPageBtn).
+                    if (!window.loginPageCaptchaEnabled) return;   // the captcha is off
                     if (!window.loginPageRecaptchaToken) {
                         e.preventDefault();
                         Swal.fire({

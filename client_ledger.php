@@ -95,8 +95,11 @@ function buildClientLedger(array $services, array $consulting, array $certificat
         $invoiceId = (int)($invoice['invoice_id'] ?? 0);
         $service = $invoiceServices[$invoiceId] ?? null;
         $savedId = (int) ($invoice['service_id'] ?? 0);
-        if ($savedId && (!$service || !empty($service['suggested']) || (int) $service['service_id'] !== $savedId)) {
-            $service = ['service_id' => $savedId, 'label' => $groups[$savedId]['label'] ?? ('Service #' . $savedId)];
+        if ($savedId && isset($groups[(string) $savedId]) && (!$service || !empty($service['suggested']) || (int) $service['service_id'] !== $savedId)) {
+            $service = ['service_id' => $savedId, 'label' => $groups[(string) $savedId]['label']];
+        }
+        if ($service && !isset($groups[(string) ($service['service_id'] ?? '')])) {
+            $service = null;
         }
         $invoice['service_id'] = $service['service_id'] ?? null;
         $invoice['service_label'] = $service['label'] ?? '';

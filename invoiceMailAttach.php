@@ -101,6 +101,7 @@ $statement->bindParam(':invoiceid', $_POST['invoiceid']);
 $statement->bindParam(':invoiceno', $_POST['invoiceno']);
 $statement->execute();
 $invoiceDetails = $statement->fetch();
+if (!$invoiceDetails) { http_response_code(404); exit('Invoice not found.'); }
 
 $sql = "SELECT consulting_firm_id, firm_name, firm_email, firm_logo, firm_pan_no, bank_name, bank_address, bank_account_no, ifsc_code, micr_no,firm_address, firm_contact, firm_abbrevation, invoice_no,firmSignature FROM consulting_firm WHERE consulting_firm_id = :firm_id";
 $statement = $db->prepare($sql);
@@ -365,11 +366,10 @@ $pdf->writeHTML($html, true, false, true, false, '');
 
 //Close and output PDF document
 //$pdf->Output('invoice.pdf', 'I');
-$otp = rand(100000, 999999);
 //Close and output PDF document
 //$pdf->Output('Final Invoice.pdf', 'I');
 
-$pdf->Output(__DIR__ . '/uploads/' . $otp . 'invoice.pdf', 'F');
+$invoicePdf = $pdf->Output('invoice.pdf', 'S');
 $body = '<html><body><p>Dear Sir / Mam,</p>'
         . '<p>'.$_POST["msgforClient"].'</p>'
         . '<p>Thanks,</p>'
@@ -385,9 +385,7 @@ $email->IsHTML(true);
 $email->AddAddress($customerEmail);
 $email->addCC('puneqms@gmail.com');
 
-$file_to_attach = __DIR__ . '/uploads/' . $otp . 'invoice.pdf';
-
-$email->AddAttachment($file_to_attach, 'NameOfFile.pdf');
+$email->addStringAttachment($invoicePdf, 'NameOfFile.pdf', 'base64', 'application/pdf');
 //die;
 $email->Send();
 $invoice = "1";

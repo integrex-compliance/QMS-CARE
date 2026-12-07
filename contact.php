@@ -1,3 +1,6 @@
+<?php
+require_once __DIR__ . '/include/captcha.php';
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -10,8 +13,10 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="default.css" rel="stylesheet" type="text/css" media="all" />
     <link href="css/contact-modern.css" rel="stylesheet" type="text/css" media="all" />
+    <?php if (captchaEnabled()) { ?>
     <!-- Google reCAPTCHA v2 -->
     <script src="https://www.google.com/recaptcha/api.js" async defer></script>
+    <?php } ?>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 </head>
@@ -60,18 +65,27 @@
                             <textarea id="message" name="msg" rows="6" class="form-input" placeholder="Tell us how we can help you..." required></textarea>
                         </div>
 
+                        <?php if (captchaEnabled()) { ?>
                         <!-- Google reCAPTCHA v2 -->
                         <div class="form-group">
-                            <div class="g-recaptcha" data-sitekey="6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI" data-callback="enableContactBtn" data-expired-callback="disableContactBtn"></div>
+                            <div class="g-recaptcha" data-sitekey="<?php echo captchaSiteKey(); ?>" data-callback="enableContactBtn" data-expired-callback="disableContactBtn"></div>
                         </div>
+                        <?php } ?>
 
                         <input type="hidden" id="myemail" name="myemail" value="<?php echo $email_adress_reciever; ?>" />
                         <input type="hidden" id="myblogname" name="myblogname" value="<?php echo $name_of_your_site; ?>" />
 
+                        <?php if (captchaEnabled()) { ?>
                         <button type="submit" class="submit-btn" id="contactSubmitBtn" name="submit" value="submit" disabled style="opacity: 0.6; cursor: not-allowed;">
                             <span>Please Verify Captcha</span>
                             <i class="fas fa-shield-alt"></i>
                         </button>
+                        <?php } else { ?>
+                        <button type="submit" class="submit-btn" id="contactSubmitBtn" name="submit" value="submit">
+                            <span>Send Message</span>
+                            <i class="fas fa-arrow-right"></i>
+                        </button>
+                        <?php } ?>
                     </form>
                 </div>
 
@@ -131,6 +145,8 @@
     <script>
         // Enable contact button after reCAPTCHA verification
         window.contactRecaptchaToken = '';
+        // The captcha is only checked when the .env file turns it on.
+        window.contactCaptchaEnabled = <?php echo captchaEnabled() ? 'true' : 'false'; ?>;
 
         function enableContactBtn(token) {
             window.contactRecaptchaToken = token || '';
@@ -156,6 +172,7 @@
         
         $(document).ready(function() {
             $("#contactForm").submit(function(e) {
+                if (!window.contactCaptchaEnabled) return;   // the captcha is off
                 if (!window.contactRecaptchaToken) {
                     e.preventDefault();
                     Swal.fire({

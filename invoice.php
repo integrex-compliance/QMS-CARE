@@ -1,4 +1,8 @@
 <?php
+if (!ob_get_level()) {
+    ob_start();
+}
+ini_set('display_errors', '0');
 require_once('tcpdf_include.php');
 include_once('dbConnect.php');
 date_default_timezone_set('Asia/Kolkata');
@@ -188,26 +192,29 @@ if (isset($_POST['invoiceEditId']) && !empty($_POST['invoiceEditId'])) {
 
     if (isset($_POST['invoiceServiceEdit']) && isset($_POST['invoiceServiceEdit'])) {
         $serviceArray = $_POST['invoiceServiceEdit'];
-        $serviceAmtArray = $_POST['invoiceServiceAmtEdit'];
+        $serviceAmtArray = is_array($_POST['invoiceServiceAmtEdit'] ?? null) ? $_POST['invoiceServiceAmtEdit'] : [];
         $services = "";
         $svcamount = "";
         $count = 0;
-        foreach ($serviceArray as $service) {
-            if ($serviceArray[$count] != "") {
-                $services = $services . $serviceArray[$count] . ',';
+        foreach ($serviceArray as $idx => $service) {
+            $serviceText = trim((string)$service); if ($serviceText != "") {
+                $services = $services . $serviceText . ',';
             }
-            $serviceAmountRaw = trim($serviceAmtArray[$count]);
+            $serviceAmountRaw = trim((string)($serviceAmtArray[$idx] ?? ''));
             if ($serviceAmountRaw !== "") {
                 $serviceAmountValue = number_format((float) $serviceAmountRaw, 2, '.', '');
                 $svcamount = $svcamount . $serviceAmountValue . ',';
 
-                $serviceRow = $serviceRow . '<tr><td>' . ($count + 1) . '</td>' . invoiceDescriptionCell($serviceArray[$count]) . '<td>' . convertcash($serviceAmountValue, "") . '/-</td></tr>';
+                $serviceRow = $serviceRow . '<tr><td>' . ($count + 1) . '</td>' . invoiceDescriptionCell($serviceText) . '<td>' . convertcash($serviceAmountValue, "") . '/-</td></tr>';
                 $count = $count + 1;
             }
         }
     }
 
     $invoiceid = $_POST['invoiceEditId'];
+    $visible = $db->prepare('SELECT invoice_id FROM invoice_details WHERE invoice_id = ?');
+    $visible->execute([$invoiceid]);
+    if (!$visible->fetchColumn()) { http_response_code(404); exit('Invoice not found.'); }
     $newInvoice = $_POST['invoiceEditNo'];
     $invoiceUpdate = "UPDATE invoice_details SET customer_id = :customerId, customer_name = :customerName, invoice_date = :invoicedate, net_price = :netprice, service_tax = :servicetax, total_amount = :amount, svc_desc = :invsvc, svc_amount = :svcamt,tax_type = :taxtype  WHERE invoice_id = :id";
     $statement = $db->prepare($invoiceUpdate);
@@ -232,10 +239,10 @@ if (isset($_POST['invoiceEditId']) && !empty($_POST['invoiceEditId'])) {
 
 //    if (isset($_POST['invoiceServiceEdit']) && isset($_POST['invoiceServiceEdit'])) {
 //        $serviceArray = $_POST['invoiceServiceEdit'];
-//        $serviceAmtArray = $_POST['invoiceServiceAmtEdit'];
+//        $serviceAmtArray = is_array($_POST['invoiceServiceAmtEdit'] ?? null) ? $_POST['invoiceServiceAmtEdit'] : [];
 //        $count = 0;
-//        foreach ($serviceArray as $service) {
-//            if ($serviceArray[$count] != "") {
+//        foreach ($serviceArray as $idx => $service) {
+//            $serviceText = trim((string)$service); if ($serviceText != "") {
 //                $invoiceServices = "INSERT INTO invoice_services (invoice_ids, service_desc, service_amount) VALUES (:id,:service,:amount)";
 //                $statement = $db->prepare($invoiceServices);
 //                $statement->bindParam(':id', $invoiceid);
@@ -259,18 +266,18 @@ if (isset($_POST['invoiceEditId']) && !empty($_POST['invoiceEditId'])) {
 
     if (isset($_POST['invoiceService']) && isset($_POST['invoiceService'])) {
         $serviceArray = $_POST['invoiceService'];
-        $serviceAmtArray = $_POST['invoiceServiceAmt'];
+        $serviceAmtArray = is_array($_POST['invoiceServiceAmt'] ?? null) ? $_POST['invoiceServiceAmt'] : [];
         $count = 0;
-        foreach ($serviceArray as $service) {
-            if ($serviceArray[$count] != "") {
-                $services = $services . $serviceArray[$count] . ',';
+        foreach ($serviceArray as $idx => $service) {
+            $serviceText = trim((string)$service); if ($serviceText != "") {
+                $services = $services . $serviceText . ',';
             }
-            $serviceAmountRaw = trim($serviceAmtArray[$count]);
+            $serviceAmountRaw = trim((string)($serviceAmtArray[$idx] ?? ''));
             if ($serviceAmountRaw !== "") {
                 $serviceAmountValue = number_format((float) $serviceAmountRaw, 2, '.', '');
                 $svcamount = $svcamount . $serviceAmountValue . ',';
 
-                $serviceRow = $serviceRow . '<tr><td>' . ($count + 1) . '</td>' . invoiceDescriptionCell($serviceArray[$count]) . '<td>' . convertcash($serviceAmountValue, "") . '/-</td></tr>';
+                $serviceRow = $serviceRow . '<tr><td>' . ($count + 1) . '</td>' . invoiceDescriptionCell($serviceText) . '<td>' . convertcash($serviceAmountValue, "") . '/-</td></tr>';
                 $count = $count + 1;
             }
         }
@@ -306,7 +313,7 @@ if (isset($_POST['invoiceEditId']) && !empty($_POST['invoiceEditId'])) {
 }
 
 $datec = date("01-07-2017");
-$d1 = strtotime($quotation_date);
+$d1 = strtotime((string)$quotation_date);
 $d2 = strtotime($datec);
 if ($d1 > $d2) {
     $gstdec = "<b>GST is not applicable to " . $firmName . " as turnover of firm is less than 20 lac.</b>";
@@ -468,7 +475,11 @@ $pdf->writeHTML($html, true, false, true, false, '');
 
 
 //Close and output PDF document
+while (ob_get_level() > 0) {
+    ob_end_clean();
+}
 $pdf->Output('invoice.pdf', 'I');
+exit;
 
 //============================================================+
 // END OF FILE

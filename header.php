@@ -44,6 +44,62 @@ require_once __DIR__ . '/include/hrms.php';
             }
         });
 
+        var sidebarFlyoutTimer = null;
+        function positionSidebarSubmenu($item) {
+            var $menu = $item.children('.sidebar-submenu');
+            if (!$menu.length) return;
+            var rect = $item[0].getBoundingClientRect();
+            $menu.css({ left: Math.round(rect.right + 4) + 'px', top: Math.round(rect.top) + 'px' });
+            var menuHeight = $menu.outerHeight() || 0;
+            var maxTop = Math.max(58, window.innerHeight - menuHeight - 12);
+            var clampedTop = Math.max(58, Math.min(rect.top, maxTop));
+            $menu.css('top', Math.round(clampedTop) + 'px');
+        }
+        function openSidebarSubmenu($item) {
+            clearTimeout(sidebarFlyoutTimer);
+            $('.sidebar-has-submenu').not($item).removeClass('is-open').children('.sidebar-submenu-trigger').attr('aria-expanded', 'false');
+            $item.addClass('is-open').children('.sidebar-submenu-trigger').attr('aria-expanded', 'true');
+            positionSidebarSubmenu($item);
+        }
+        function closeSidebarSubmenus(delayMs) {
+            clearTimeout(sidebarFlyoutTimer);
+            var closeNow = function () {
+                $('.sidebar-has-submenu.is-open').removeClass('is-open').children('.sidebar-submenu-trigger').attr('aria-expanded', 'false');
+            };
+            if (delayMs) {
+                sidebarFlyoutTimer = setTimeout(closeNow, delayMs);
+            } else {
+                closeNow();
+            }
+        }
+        $(document).on('mouseenter focusin', '#sidebar > li.sidebar-has-submenu', function () {
+            openSidebarSubmenu($(this));
+        });
+        $(document).on('mouseleave', '#sidebar > li.sidebar-has-submenu', function () {
+            closeSidebarSubmenus(120);
+        });
+        $(document).on('click', '.sidebar-submenu-trigger', function (e) {
+            e.preventDefault();
+            var $item = $(this).closest('.sidebar-has-submenu');
+            if ($item.hasClass('is-open')) {
+                closeSidebarSubmenus(0);
+            } else {
+                openSidebarSubmenu($item);
+            }
+        });
+        $(document).on('click', function (e) {
+            if (!$(e.target).closest('.sidebar-has-submenu').length) {
+                closeSidebarSubmenus(0);
+            }
+        });
+        $(document).on('keydown', function (e) {
+            if (e.key === 'Escape') closeSidebarSubmenus(0);
+        });
+        $('#sidebar-wrapper').on('scroll', function () {
+            var $open = $('#sidebar > li.sidebar-has-submenu.is-open');
+            if ($open.length) positionSidebarSubmenu($open);
+        });
+
         $('.addAccountCss').click(function () {
             $('.newCustomerContact').empty();
             $(".customerAdd").modal("show");
@@ -397,15 +453,57 @@ function getFlatDate($inputStr) {
         <?php } ?>
         <?php if (Utitlity::checkForUserFinance() || Utitlity::checkForUserAdmin() || Utitlity::checkForOfficeStaff() || Utitlity::checkForMainAdmin() || Utitlity::checkForUserMarketing() || Utitlity::checkForOfficeBDM()) { ?>
             <li><a href="financeDetails.php" class="animate <?php echo $addFinanceClass ?? '' ?>"><i class="sub_icon fa fa-money"></i><span class="menu-label">Payment Follow Up</span></a></li>
-            <li><a href="duePayment.php" class="animate <?php echo ($pageIdentifier ?? '') === 'Due Payment' ? 'active' : ''; ?>"><i class="sub_icon fa fa-inr"></i><span class="menu-label">Due Payment</span></a></li>
-        <?php } if (Utitlity::checkForMainAdmin() || Utitlity::checkForOfficeStaff() || Utitlity::checkForUserAdmin() || Utitlity::checkForUserMarketing() || Utitlity::checkForOfficeBDM()) { ?>
-            <li><a href="paymentLoss.php" class="animate <?php echo $payloss ?? '' ?>"><i class="sub_icon fa fa-money"></i><span class="menu-label">Payment Loss</span></a></li>
-        <?php } if (Utitlity::checkForMainAdmin() || Utitlity::checkForOfficeStaff() || Utitlity::checkForUserAdmin() || Utitlity::checkForOfficeBDM()) { ?>
-            <li><a href="tdsDetails.php" class="animate <?php echo $tdspay ?? '' ?>"><i class="sub_icon fa fa-money"></i><span class="menu-label">TDS</span></a></li>
-            <li><a href="tdsReceived.php" class="animate <?php echo $tdsrcv ?? '' ?>"><i class="sub_icon fa fa-money"></i><span class="menu-label">TDS Received</span></a></li>
-        <?php } if (Utitlity::checkForMainAdmin()) { ?>
-            <li><a href="paymentReceived.php" class="animate <?php echo $addPayRcv ?? '' ?>"><i class="sub_icon fa fa-money"></i><span class="menu-label">Payment Received</span></a></li>
-        <?php } if (Utitlity::checkForMainAdmin() || Utitlity::checkForUserAdmin()) { ?>
+
+
+        <?php } ?>
+        <?php
+        $financeMenuItems = [];
+        if (Utitlity::checkForUserAdmin() || Utitlity::checkForOfficeStaff() || Utitlity::checkForMainAdmin() || Utitlity::checkForUserConsultant() || Utitlity::checkForOfficeBDM()) {
+            $financeMenuItems[] = ['label' => 'Invoice', 'url' => 'invoiceList.php', 'icon' => 'fa-file-text-o', 'active' => !empty($addInvoiceClass)];
+        }
+        if (Utitlity::checkForUserFinance() || Utitlity::checkForUserAdmin() || Utitlity::checkForOfficeStaff() || Utitlity::checkForMainAdmin() || Utitlity::checkForUserMarketing() || Utitlity::checkForOfficeBDM()) {
+            $financeMenuItems[] = ['label' => 'Due Payment', 'url' => 'duePayment.php', 'icon' => 'fa-inr', 'active' => ($pageIdentifier ?? '') === 'Due Payment'];
+            $financeMenuItems[] = ['label' => 'Exceed Payment', 'url' => 'excessPayment.php', 'icon' => 'fa-plus-circle', 'active' => ($pageIdentifier ?? '') === 'Exceed Payment'];
+        }
+        if (Utitlity::checkForMainAdmin() || Utitlity::checkForOfficeStaff() || Utitlity::checkForUserAdmin() || Utitlity::checkForUserMarketing() || Utitlity::checkForOfficeBDM() || Utitlity::checkForUserFinance()) {
+            $financeMenuItems[] = ['label' => 'Payment Loss', 'url' => 'paymentLoss.php', 'icon' => 'fa-ban', 'active' => !empty($payloss)];
+        }
+        if (Utitlity::checkForMainAdmin() || Utitlity::checkForOfficeStaff() || Utitlity::checkForUserAdmin() || Utitlity::checkForOfficeBDM() || Utitlity::checkForUserFinance()) {
+            $financeMenuItems[] = ['label' => 'TDS', 'url' => 'tdsDetails.php', 'icon' => 'fa-percent', 'active' => !empty($tdspay)];
+            $financeMenuItems[] = ['label' => 'TDS Received', 'url' => 'tdsReceived.php', 'icon' => 'fa-check-square-o', 'active' => !empty($tdsrcv)];
+        }
+        if (Utitlity::checkForMainAdmin()) {
+            $financeMenuItems[] = ['label' => 'Payment Received', 'url' => 'paymentReceived.php', 'icon' => 'fa-check-circle-o', 'active' => !empty($addPayRcv)];
+        }
+        $financeMenuActive = false;
+        foreach ($financeMenuItems as $fItem) {
+            if ($fItem['active']) {
+                $financeMenuActive = true;
+                break;
+            }
+        }
+        ?>
+        <?php if (!empty($financeMenuItems)) { ?>
+            <li class="sidebar-has-submenu<?php echo $financeMenuActive ? ' has-active-child' : ''; ?>">
+                <a href="javascript:void(0)" class="animate sidebar-submenu-trigger<?php echo $financeMenuActive ? ' active' : ''; ?>" aria-haspopup="true" aria-expanded="false">
+                    <i class="sub_icon fa fa-university"></i>
+                    <span class="menu-label">Finance</span>
+                    <i class="fa fa-angle-right sidebar-submenu-arrow" aria-hidden="true"></i>
+                </a>
+                <ul class="sidebar-submenu" role="menu">
+                    <li class="sidebar-submenu-header">Finance</li>
+                    <?php foreach ($financeMenuItems as $fItem) { ?>
+                        <li role="none">
+                            <a role="menuitem" href="<?php echo htmlspecialchars($fItem['url']); ?>" class="<?php echo $fItem['active'] ? 'active' : ''; ?>">
+                                <i class="fa <?php echo htmlspecialchars($fItem['icon']); ?>"></i>
+                                <span><?php echo htmlspecialchars($fItem['label']); ?></span>
+                            </a>
+                        </li>
+                    <?php } ?>
+                </ul>
+            </li>
+        <?php } ?>
+        <?php if (Utitlity::checkForMainAdmin() || Utitlity::checkForUserAdmin()) { ?>
             <li><a href="mktgSetupStatus.php" class="animate <?php echo $addmktgsetupstatusClass ?? '' ?>"><i class="sub_icon fa fa-briefcase"></i><span class="menu-label">Mktg Analysis</span></a></li>
             <li><a href="marketSetupDetails.php" class="animate <?php echo $addMarketingSetupClass ?? '' ?>"><i class="sub_icon fa fa-briefcase"></i><span class="menu-label">Mktg Pending</span></a></li>
             <li><a href="setupReceived.php" class="animate <?php echo $addmktgsetupreceivedClass ?? '' ?>"><i class="sub_icon fa fa-briefcase"></i><span class="menu-label">Mktg Received</span></a></li>
@@ -415,7 +513,6 @@ function getFlatDate($inputStr) {
             <li><a href="addUsers.php" class="animate <?php echo $addUserClass ?? '' ?>"><i class="sub_icon fa fa-user-plus"></i><span class="menu-label">Add User</span></a></li>
         <?php } ?>
         <?php if (Utitlity::checkForUserAdmin() || Utitlity::checkForOfficeStaff() || Utitlity::checkForMainAdmin() || Utitlity::checkForUserConsultant() || Utitlity::checkForOfficeBDM()) { ?>
-            <li><a href="invoiceList.php" class="animate <?php echo $addInvoiceClass ?? '' ?>"><i class="sub_icon fa fa-inr"></i><span class="menu-label">Invoice</span></a></li>
             <li><a href="quotationList.php" class="animate <?php echo $addQuotationClass ?? '' ?>"><i class="sub_icon fa fa-quote-left"></i><span class="menu-label">Quotation</span></a></li>
         <?php } ?>
         <?php if (Utitlity::checkForUserAdmin() || Utitlity::checkForMainAdmin() || Utitlity::checkForOfficeStaff()) { ?>
@@ -458,6 +555,25 @@ function getFlatDate($inputStr) {
                 </a>
             <?php } ?>
         </div>
+
+        <?php
+        // A page can put its own tabs in the top bar, so nothing has to
+        // be repeated lower down on the page.
+        if (!empty($pageTabs) && is_array($pageTabs)) { ?>
+        <div class="top-header-tabs" role="tablist">
+            <?php foreach ($pageTabs as $pageTab) {
+                if (!is_array($pageTab) || empty($pageTab['label'])) continue;
+                $tabUrl = (string)($pageTab['url'] ?? '#');
+                $tabLabel = (string)$pageTab['label'];
+                $tabCount = isset($pageTab['count']) ? (int)$pageTab['count'] : null;
+                $tabActive = !empty($pageTab['active']);
+            ?>
+            <a class="top-header-tab<?php echo $tabActive ? ' is-active' : ''; ?>" role="tab"
+               href="<?php echo htmlspecialchars($tabUrl, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>"
+               <?php echo $tabActive ? 'aria-current="page"' : ''; ?>><?php echo htmlspecialchars($tabLabel, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?><?php if ($tabCount !== null) { ?><span class="top-header-tab-count"><?php echo number_format($tabCount); ?></span><?php } ?></a>
+            <?php } ?>
+        </div>
+        <?php } ?>
 
         <!-- Right: Toolbar Actions -->
         <div class="top-header-right">
@@ -534,6 +650,7 @@ function getFlatDate($inputStr) {
                 <li><a href="financeDetails.php" class="animate <?php echo isset($addFinanceClass) ? $addFinanceClass : '' ?>">PAYMENT FOLLOW UP</a></li>
             <?php } if (Utitlity::checkForUserFinance() || Utitlity::checkForUserAdmin() || Utitlity::checkForOfficeStaff() || Utitlity::checkForMainAdmin() || Utitlity::checkForUserMarketing() || Utitlity::checkForOfficeBDM()) { ?>
                 <li><a href="duePayment.php" class="animate <?php echo ($pageIdentifier ?? '') === 'Due Payment' ? 'active' : ''; ?>">DUE PAYMENT</a></li>
+                <li><a href="excessPayment.php" class="animate <?php echo ($pageIdentifier ?? '') === 'Exceed Payment' ? 'active' : ''; ?>">EXCEED PAYMENT</a></li>
             <?php } if (Utitlity::checkForMainAdmin()) { ?>
                 <li><a href="paymentReceived.php" class="animate <?php echo isset($addPayRcv) ? $addPayRcv : '' ?>">PAYMENT RECEIVED</a></li>
             <?php } if (Utitlity::checkForMainAdmin() || Utitlity::checkForUserAdmin()) { ?>

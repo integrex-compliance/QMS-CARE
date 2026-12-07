@@ -28,6 +28,7 @@ if (isset($_GET['id']) && !empty($_GET['id']) && isset($_GET['columnName']) && !
         $statement->bindParam(':id', $_GET['id']);
         $statement->execute();
         $customerInfo = $statement->fetch();
+        if (!$customerInfo) { http_response_code(404); exit('Record not found.'); }
 
         if ($customerInfo['next_service_type'] == "") {
             $service = "CA";

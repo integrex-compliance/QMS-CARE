@@ -1,6 +1,7 @@
 <?php
 
 session_start();
+require_once __DIR__ . '/include/captcha.php';
 include_once './dbConnect.php';
 include 'utility.php';
 /*
@@ -12,19 +13,13 @@ include 'utility.php';
 
 if (isset($_POST['useremail']) && !empty($_POST['useremail']) && isset($_POST['password']) && !empty($_POST['password'])) {
     
-    // Verify reCAPTCHA v2
-    if (isset($_POST['g-recaptcha-response']) && !empty($_POST['g-recaptcha-response'])) {
-        $secretKey = "6LeIxAcTAAAAAGG-vFI1TnRWxMZNFuojJ4WifJWe";
-        $verifyResponse = file_get_contents('https://www.google.com/recaptcha/api/siteverify?secret=' . $secretKey . '&response=' . $_POST['g-recaptcha-response']);
-        $responseData = json_decode($verifyResponse);
-        
-        if (!$responseData->success) {
+    // The captcha is checked only when the .env file turns it on.
+    if (captchaEnabled()) {
+        if (!isset($_POST['g-recaptcha-response']) || empty($_POST['g-recaptcha-response'])
+            || !captchaVerify($_POST['g-recaptcha-response'])) {
             header("Location: index.php?invalid=captcha");
             exit();
         }
-    } else {
-        header("Location: index.php?invalid=captcha");
-        exit();
     }
     
     try {

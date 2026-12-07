@@ -172,6 +172,9 @@ $firmSign = $firmDetails['firmSignature'];
 $newQuotation = $quotation_no;
 
 if (isset($_POST['editquot-id']) && !empty($_POST['editquot-id'])) {
+    $visible = $db->prepare('SELECT quotation_id FROM quotation_details WHERE quotation_id = ?');
+    $visible->execute([$_POST['editquot-id']]);
+    if (!$visible->fetchColumn()) { http_response_code(404); exit('Quotation not found.'); }
     $quotUpdate = "UPDATE quotation_details SET custer_id = :custId,quotation_date = :quotationDate, customer_name = :custName,"
             . "firm_service = :service, audit_body_charge = :auditBodyCharges, consulting_charge = :consultingCharges, "
             . "initial_amount = :initialAmount, registration_amt = :registrationAmt, pay_consultancy = :paymentCert, remaining_consultancy = :remainingAmt, "

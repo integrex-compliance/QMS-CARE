@@ -5,9 +5,93 @@
 .dp-page {
     max-width: 1560px;
     margin: 0 auto;
-    padding: 78px 24px 44px;
+    padding: 14px 20px 40px;
     color: #1e293b;
-    font: 14px/1.45 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    font: 13px/1.45 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+}
+
+/* Page View Tabs at Top of Due / Exceed Payment Page */
+.dp-page-tabs {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-bottom: 10px;
+    padding: 5px 8px;
+    background: #ffffff;
+    border: 1px solid #dbe4f0;
+    border-radius: 10px;
+    box-shadow: 0 2px 8px rgba(15, 35, 70, 0.04);
+}
+
+.dp-page-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 11px;
+    border-radius: 6px;
+    color: #475569;
+    font-size: 12px;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.dp-page-tab:hover {
+    background: #f1f5f9;
+    color: #0f294a;
+    text-decoration: none;
+}
+
+.dp-page-tab.is-active {
+    background: #0f294a;
+    color: #ffffff;
+}
+
+.dp-page-tab-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 17px;
+    padding: 0 5px;
+    border-radius: 9px;
+    background: #e2e8f0;
+    color: #475569;
+    font-size: 10.5px;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.dp-page-tab.is-active .dp-page-tab-count {
+    background: rgba(255, 255, 255, 0.2);
+    color: #ffffff;
+}
+
+/* The one bar of the page: name, search and total */
+.dp-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 12px;
+    padding: 9px 14px;
+    background: #ffffff;
+    border: 1px solid #dbe4f0;
+    border-radius: 10px;
+    box-shadow: 0 2px 8px rgba(15, 35, 70, 0.04);
+}
+
+.dp-toolbar .dp-search {
+    flex: 1 1 320px;
+    max-width: 520px;
+}
+
+.dp-toolbar .dp-total {
+    margin-left: auto;
 }
 
 /* Page Heading & Period Tabs */
@@ -43,9 +127,10 @@
     font-size: 15px;
 }
 
-.dp-heading h1 {
+.dp-heading h1,
+.dp-toolbar h1 {
     margin: 0;
-    font-size: 20px;
+    font-size: 17px;
     font-weight: 700;
     color: #0f294a;
 }
@@ -90,15 +175,15 @@
 .dp-total {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 7px 14px;
+    gap: 8px;
+    padding: 6px 12px;
     background: #fef2f2;
     border: 1px solid #fecaca;
     border-radius: 8px;
 }
 
 .dp-total span {
-    font-size: 11px;
+    font-size: 10.5px;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -106,22 +191,70 @@
 }
 
 .dp-total strong {
-    font-size: 18px;
+    font-size: 16px;
     font-weight: 800;
     color: #dc2626;
     font-variant-numeric: tabular-nums;
 }
 
-/* Search Bar Card (Image 1 Style) */
-.dp-search-card {
-    margin-bottom: 16px;
-    padding: 12px 16px;
-    background: #ffffff;
-    border: 1px solid #dbe4f0;
-    border-radius: 10px;
-    box-shadow: 0 2px 8px rgba(15, 35, 70, 0.04);
+/* Excess Payment page */
+.dp-total-excess {
+    background: #fff7ed;
+    border-color: #fed7aa;
 }
 
+.dp-total-excess span {
+    color: #c2410c;
+}
+
+.dp-total-excess strong {
+    color: #ea580c;
+}
+
+.dp-amt-excess {
+    color: #ea580c !important;
+    font-weight: 700;
+}
+
+.dp-settled {
+    color: #16a34a;
+    font-weight: 600;
+}
+
+/* Link to another page from a section header */
+.dp-section-link {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #1d4ed8;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.dp-section-link:hover {
+    color: #1e40af;
+    text-decoration: underline;
+}
+
+.dp-section-note {
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: #fff7ed;
+    border: 1px solid #fed7aa;
+    color: #9a3412;
+    font-size: 12.5px;
+    line-height: 1.5;
+}
+
+/* A note that only explains, so it does not need the warning colour. */
+.dp-section-note-plain {
+    margin-top: 12px;
+    background: #f8fafc;
+    border-color: #e2e8f0;
+    color: #475569;
+}
+
+/* Search Bar (Image 1 Style) */
 .dp-search {
     display: flex;
     align-items: center;
@@ -186,8 +319,8 @@
 
 /* Section Table Cards (Image 1 Style) */
 .dp-page section {
-    margin: 0 0 20px;
-    padding: 14px;
+    margin: 0 0 18px;
+    padding: 12px 14px;
     border: 1px solid #dbe4f0;
     background: #ffffff;
     border-radius: 10px;
@@ -208,19 +341,19 @@
     align-items: center;
     gap: 8px;
     color: #0f294a;
-    font-size: 15px;
+    font-size: 14px;
     font-weight: 700;
 }
 
 .dp-count-pill {
     display: inline-flex;
     align-items: center;
-    padding: 2px 9px;
+    padding: 2px 8px;
     border-radius: 999px;
     background: #e0f2fe;
     border: 1px solid #bae6fd;
     color: #0369a1;
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 700;
 }
 
@@ -235,19 +368,21 @@
     width: 100%;
     border-collapse: collapse;
     background: #ffffff;
-    font-size: 13px;
+    font-size: 12px;
+    line-height: 1.45;
 }
 
 .dp-table thead tr:first-child th {
-    padding: 11px 14px;
+    padding: 11px 16px;
     background: #ffffff;
     color: #1d4ed8;
-    font-size: 12.5px;
-    font-weight: 700;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.3;
     border-right: 1px solid #cbd5e1;
     border-bottom: none;
     text-align: left;
-    white-space: nowrap;
+    white-space: normal;
 }
 
 .dp-table thead tr:first-child th:last-child {
@@ -255,14 +390,14 @@
 }
 
 .dp-table thead tr.dp-thead-bar th {
-    height: 11px;
+    height: 14px;
     padding: 0;
     background: #0f2342;
     border: none;
 }
 
 .dp-table tbody td {
-    padding: 12px 14px;
+    padding: 14px 16px;
     text-align: left;
     vertical-align: middle;
     border-top: 1px solid #e2e8f0;
@@ -274,7 +409,7 @@
 }
 
 .dp-table td:first-child {
-    min-width: 180px;
+    min-width: 190px;
 }
 
 .dp-table td small {
@@ -287,6 +422,7 @@
 /* Column Styles */
 .dp-account {
     color: #0f4c81;
+    font-size: 12px;
     font-weight: 700;
     text-decoration: none;
 }
@@ -299,11 +435,11 @@
 .dp-service-pill {
     display: inline-block;
     padding: 3px 10px;
-    border-radius: 6px;
-    background: #e0f2fe;
+    border-radius: 5px;
+    background: #f0f9ff;
     border: 1px solid #bae6fd;
     color: #0369a1;
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 700;
     white-space: nowrap;
 }
@@ -317,13 +453,44 @@
 .dp-invoice-list {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 1px;
+}
+
+.dp-invoice-extra {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.dp-invoice-extra[hidden] {
+    display: none;
+}
+
+.dp-invoice-more {
+    align-self: flex-start;
+    margin-top: 3px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    border: 1px solid #bfdbfe;
+    background: #eff6ff;
+    color: #1d4ed8;
+    font-size: 10.5px;
+    font-weight: 700;
+    line-height: 1.4;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.dp-invoice-more:hover {
+    background: #dbeafe;
+    border-color: #93c5fd;
 }
 
 .dp-invoice {
     color: #1e40af;
     font-weight: 600;
-    font-size: 12.5px;
+    font-size: 11.5px;
+    line-height: 1.45;
     white-space: nowrap;
     text-decoration: none;
 }
@@ -335,11 +502,13 @@
 .dp-date {
     white-space: nowrap;
     color: #475569;
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
 }
 
 .dp-table .dp-money {
     text-align: right;
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
@@ -360,7 +529,7 @@
 
 .dp-review {
     color: #92400e;
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 500;
 }
 
@@ -379,13 +548,13 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 34px;
-    height: 28px;
+    width: 28px;
+    height: 26px;
     border: none;
-    border-radius: 6px;
+    border-radius: 5px;
     background: #1d4ed8;
     color: #ffffff;
-    font-size: 13px;
+    font-size: 12px;
     cursor: pointer;
     box-shadow: 0 1px 3px rgba(29, 78, 216, 0.25);
     transition: background-color 0.15s ease, transform 0.12s ease;
@@ -394,6 +563,10 @@
 .dp-mail-btn:hover {
     background: #1e40af;
     transform: translateY(-1px);
+}
+
+.dp-mail-note[hidden] {
+    display: none;
 }
 
 .dp-mail-note {
