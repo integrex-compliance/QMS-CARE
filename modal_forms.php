@@ -691,14 +691,17 @@ $listOfUsers = $statement->fetchAll();
                                     <small><span id="companyNameErrorMsg" style="color: #c9513c; font-style: italic;" ></span></small>
                                 </div></div>
                             <div class="col-sm-6">
-                                <div id="input-type" class="row">
-                                    <label class="radio-inline">
+                                <div id="input-type" class="row" style="display: flex; flex-wrap: wrap; gap: 6px 12px; padding-left: 15px; padding-right: 15px;">
+                                    <label class="radio-inline" style="margin-left: 0;">
                                         <input name="client_of" class="clientreferance" id="justdial" value="Just Dial" type="radio" />Just Dial
                                     </label>
-                                    <label class="radio-inline">
-                                        <input name="client_of" class="clientreferance" id="telecall" value="Tele Call" type="radio" />Tele Call
+                                    <label class="radio-inline" style="margin-left: 0;">
+                                        <input name="client_of" class="clientreferance" id="googleref" value="Google Ref" type="radio" />Google Ref
                                     </label>
-                                    <label class="radio-inline">
+                                    <label class="radio-inline" style="margin-left: 0;">
+                                        <input name="client_of" class="clientreferance" id="selfmarketing" value="Self Marketing" type="radio" />Self Marketing
+                                    </label>
+                                    <label class="radio-inline" style="margin-left: 0;">
                                         <input name="client_of" class="clientreferance" id="other" value="Other" type="radio" />Other
                                     </label>
                                 </div>
@@ -716,8 +719,8 @@ $listOfUsers = $statement->fetchAll();
                             <div class="col-sm-6 form-group float-label-control">
                                 <!--                            <div class="row">
                                                                 <div class="col-sm-12 form-group float-label-control">-->
-                                <label>Location</label>
-                                <textarea name="location" rows="4" class="form-control form-group location" id="location" placeholder="Enter location"></textarea>
+                                <label>Geo Tag / Google Location</label>
+                                <textarea name="location" rows="4" class="form-control form-group location" id="location" placeholder="Geo Tag / Google Location"></textarea>
                                 <!--                                </div>
                                                             </div>-->
                             </div>
@@ -2596,6 +2599,9 @@ $('body').on('change', 'input[name="taxTypeEdit"]', function () {
 
         $('.addAccountCss').click(function () {
             document.getElementById("customeraddform").reset();
+            $('.editCustomerId').val('');
+            $('.clientreferance').prop('checked', false);
+            $('.customerReferred').val('').prop('disabled', true);
             $('#customerAdd').modal('show');
         });
 

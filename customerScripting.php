@@ -427,13 +427,19 @@ if (data[0]['tax_type'] === "CGST_SGST") {
 //                    $('.editContactPerson').val(data['contact_person']);
 //                    $('.editContactNo').val(data['contact_no']);
                     $('.comments').val(data['comments']);
-                    if (data["client_reference"]) {
+                    $('.clientreferance').prop('checked', false);
+                    $('.customerReferred').prop('disabled', true);
+                    if (data["client_reference"] || data["client_of"]) {
                         if (data["client_reference"] == "Just Dial" || data["client_of"] == "Just Dial") {
                             $('#justdial').prop('checked', true);
-                        } else if (data["client_reference"] == "Tele Call" || data["client_of"] == "Tele Call") {
-                            $("#telecall").prop('checked', true);
-                        } else
-                        {
+                        } else if (data["client_reference"] == "Google Ref" || data["client_of"] == "Google Ref" || data["client_reference"] == "Tele Call" || data["client_of"] == "Tele Call") {
+                            $("#googleref").prop('checked', true);
+                            if (data["client_reference"] == "Tele Call") {
+                                $('.customerReferred').val("Google Ref");
+                            }
+                        } else if (data["client_reference"] == "Self Marketing" || data["client_of"] == "Self Marketing") {
+                            $("#selfmarketing").prop('checked', true);
+                        } else {
                             $("#other").prop('checked', true);
                             $(".customerReferred").prop('disabled', false);
                         }

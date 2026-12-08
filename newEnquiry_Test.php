@@ -36,7 +36,7 @@ LEFT JOIN (
 LEFT JOIN services s ON s.service_id = m.max_sid
 WHERE cd.is_delete <> 'Y'
   AND cd.company_name NOT LIKE 'consl. %'
-  AND IFNULL(cd.client_of, 'Tele Call') NOT IN ('Tele Call', 'Just Dial')
+  AND IFNULL(cd.client_of, 'Google Ref') NOT IN ('Google Ref', 'Tele Call', 'Just Dial')
   AND (
       s.service_id IS NULL
       OR (
@@ -64,8 +64,8 @@ EOT;
                 }
             }
 
-            // 3. Tele Call Enquiries (matches legacy telecallEnquiry.php filter rules)
-            $tcSql = "SELECT distinct cd.customer_id, company_name, company_address, contact_person, contact_no, contact_email, client_reference, priority, s.service_id, service_type, marketing_audit_type, add_service_to, audit_type, comments, next_service_date, certification_date, handel_by FROM customer_details cd left join services s on cd.customer_id = s.customer_id WHERE client_of = 'Tele Call' and cd.is_delete <> 'Y' order by FIELD(priority, 'High', 'Medium', 'Low', '')";
+            // 3. Google Ref Enquiries (previously Tele Call)
+            $tcSql = "SELECT distinct cd.customer_id, company_name, company_address, contact_person, contact_no, contact_email, client_reference, priority, s.service_id, service_type, marketing_audit_type, add_service_to, audit_type, comments, next_service_date, certification_date, handel_by FROM customer_details cd left join services s on cd.customer_id = s.customer_id WHERE client_of IN ('Google Ref', 'Tele Call') and cd.is_delete <> 'Y' order by FIELD(priority, 'High', 'Medium', 'Low', '')";
             $statement = $db->prepare($tcSql);
             $statement->execute();
             foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $cust) {
@@ -102,8 +102,8 @@ EOT;
             'rows' => $jdCustomers,
         ],
         'tel' => [
-            'label' => 'Tel Enquiry',
-            'icon' => 'fa-phone',
+            'label' => 'Google Ref Enquiry',
+            'icon' => 'fa-google',
             'tableId' => 'tab_tcEnq_list',
             'paneId' => 'tabPaneTel',
             'col4Label' => 'Location',
@@ -811,7 +811,7 @@ EOT;
                         <div class="page-icon"><i class="fa fa-envelope-open-o"></i></div>
                         <div class="page-title-text">
                             <h3>Enquiries</h3>
-                            <div class="page-subtitle">Referred, Just Dial &amp; Tele Call Inquiries</div>
+                            <div class="page-subtitle">Referred, Just Dial &amp; Google Ref Inquiries</div>
                         </div>
                     </div>
                     <div class="enq-tab-switcher" role="tablist">

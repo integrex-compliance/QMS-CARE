@@ -460,10 +460,19 @@
                                             <span class="qms-info-text"><?php echo $customer['client_reference']; ?></span>
                                         </div>
                                         <?php } ?>
-                                        <?php if (!empty($customer['company_location'])) { ?>
+                                        <?php if (!empty($customer['company_location'])) {
+                                            $geoLocRaw = trim((string)$customer['company_location']);
+                                            $geoLocHref = preg_match('#^https?://#i', $geoLocRaw)
+                                                ? $geoLocRaw
+                                                : 'https://www.google.com/maps/search/?api=1&query=' . rawurlencode($geoLocRaw);
+                                            ?>
                                         <div class="qms-info-item">
-                                            <span class="qms-info-icon" title="G-Map / Location"><i class="fa fa-globe"></i></span>
-                                            <span class="qms-info-text"><?php echo $customer['company_location']; ?></span>
+                                            <span class="qms-info-icon" title="Geo Tag / Google Location"><i class="fa fa-globe"></i></span>
+                                            <span class="qms-info-text">
+                                                <a href="<?php echo htmlspecialchars($geoLocHref, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener noreferrer" title="Open in Google Maps" style="color: #2563eb; text-decoration: none;">
+                                                    <?php echo htmlspecialchars($geoLocRaw, ENT_QUOTES, 'UTF-8'); ?> <i class="fa fa-external-link" style="font-size: 11px;"></i>
+                                                </a>
+                                            </span>
                                         </div>
                                         <?php } ?>
                                     </div>

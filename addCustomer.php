@@ -21,19 +21,14 @@ if (isset($_POST['editCustomerId']) && !empty($_POST['editCustomerId'])) {
         else
             $priority = "High";
 
-        if (isset($_POST["client_of"]) && !empty($_POST["client_of"]))
-        {
-            $ctype = $_POST["client_of"];
-            if($_POST['customerReferred']==NULL)
-            {
-            $cref = $_POST["client_of"];
-            
-            }
-            else $cref = $_POST['customerReferred'];
+        $postedReferred = isset($_POST['customerReferred']) ? trim((string)$_POST['customerReferred']) : '';
+        if (!empty($_POST['client_of'])) {
+            $ctype = $_POST['client_of'];
+            $cref = ($ctype === 'Other') ? $postedReferred : $ctype;
+        } else {
+            $ctype = null;
+            $cref = $postedReferred !== '' ? $postedReferred : null;
         }
-        else
-            $ctype = NULL;
-$ref = NULL;
         $updateCustomer = "UPDATE customer_details SET company_name = :c_name, company_address = :c_address, company_location =:c_location, contact_person = :c_person, contact_no = :c_no, contact_email = :c_email, client_reference = :c_referance, comments = :c_comment, priority = :priority, client_of = :type, gst_number = :gst  WHERE customer_id = :id";
         $statement = $db->prepare($updateCustomer);
         $statement->bindParam(':c_name', $_POST['companyName']);
@@ -68,14 +63,14 @@ $ref = NULL;
             else
                 $priority = "High";
 
-            if (isset($_POST["client_of"]) && !empty($_POST["client_of"]))
-                $ctype = $_POST["client_of"];
-            else
-                $ctype = NULL;
-            if($ctype=='Other')
-                $ref= $_POST['customerReferred'];
-            else
-                $ref=$ctype;
+            $postedReferred = isset($_POST['customerReferred']) ? trim((string)$_POST['customerReferred']) : '';
+            if (!empty($_POST['client_of'])) {
+                $ctype = $_POST['client_of'];
+                $ref = ($ctype === 'Other') ? $postedReferred : $ctype;
+            } else {
+                $ctype = null;
+                $ref = $postedReferred !== '' ? $postedReferred : null;
+            }
             $addCustomer = "INSERT INTO customer_details (company_name, company_address,company_location, contact_person, contact_no, contact_email, client_reference, comments, next_service_type, priority, client_of, gst_number) VALUES (:company,:address,:c_location,:name,:number,:email,:referance,:comment,:service,:priority,:type,:gst)";
             $statement = $db->prepare($addCustomer);
             $statement->bindParam(":company", $_POST['companyName']);
