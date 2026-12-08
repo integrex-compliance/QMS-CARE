@@ -125,4 +125,8 @@ $multiXpath = renderBankTable([['consulting_id' => 1, 'bank_ac' => 'ICICI', 'con
 checkBank($multiXpath->query('//td[5]//select[@name="consultingBankAcccountNo"]/option[@value="HDFC"]')->length === 1, 'First firm bank must appear in payment dropdown');
 checkBank($multiXpath->query('//td[5]//select[@name="consultingBankAcccountNo"]/option[@value="ICICI" and @selected]')->length === 1, 'Second firm bank must appear and stay selected in payment dropdown');
 
+$invBankLabels = consultingFirmInvoiceBankLabels($db);
+checkBank(($invBankLabels['34']['label'] ?? '') === 'HDFC, ICICI', 'Invoicing table must show concise bank abbreviations for firm invoices');
+checkBank(strpos($invBankLabels['34']['title'] ?? '', 'INTEGREX COMPLIANCE TECH PRIVATE LIMITED') !== false, 'Tooltip should retain full consulting firm and bank details');
+
 echo "PASS: multi-bank Master Creator validation/persistence, firm-scoped dropdown options, saved/legacy escaping, readonly access and no duplicate bank fields\n";

@@ -306,6 +306,80 @@ function loadConsultingFirmBankOptionsMap(PDO $db) {
     return consultingFirmBankOptions($firms, $abbrRows, $bankRows);
 }
 
+function consultingFirmInvoiceBankLabelsFromData(array $firms, array $abbrRows, array $firmBankRows = []) {
+    $abbrsByFirmId = [];
+    foreach ($abbrRows as $row) {
+        $abbr = trim((string)($row['bank_abbr'] ?? ''));
+        if ($abbr === '') continue;
+        foreach (explode(',', (string)($row['firm_ids'] ?? '')) as $fid) {
+            $fid = trim($fid);
+            if ($fid !== '' && !in_array($abbr, $abbrsByFirmId[$fid] ?? [], true)) {
+                $abbrsByFirmId[$fid][] = $abbr;
+            }
+        }
+    }
+    $banksByFirmId = [];
+    foreach ($firmBankRows as $row) {
+        $fid = trim((string)($row['consulting_firm_id'] ?? ''));
+        if ($fid !== '') $banksByFirmId[$fid][] = $row;
+    }
+
+    $labels = [];
+    foreach ($firms as $firm) {
+        $fid = trim((string)($firm['consulting_firm_id'] ?? ''));
+        if ($fid === '') continue;
+        $firmName = trim((string)($firm['firm_name'] ?? ''));
+        $firmAbbr = trim((string)($firm['firm_abbrevation'] ?? ''));
+        $shortParts = [];
+        $detailParts = [];
+
+        $firmBanks = $banksByFirmId[$fid] ?? [];
+        if ($firmBanks) {
+            foreach ($firmBanks as $fb) {
+                $abbr = trim((string)($fb['bank_abbr'] ?? ''));
+                $bName = trim((string)($fb['bank_name'] ?? ''));
+                $bAcc = trim((string)($fb['bank_account_no'] ?? ''));
+                $short = $abbr !== '' ? $abbr : ($bName !== '' ? $bName : $bAcc);
+                if ($short !== '' && !in_array($short, $shortParts, true)) $shortParts[] = $short;
+                $detail = implode(' - ', array_filter([$bName, $bAcc], 'strlen'));
+                if ($detail !== '') $detailParts[] = ($abbr !== '' ? $abbr . ': ' : '') . $detail;
+            }
+        } else {
+            foreach ($abbrsByFirmId[$fid] ?? [] as $abbr) {
+                $shortParts[] = $abbr;
+            }
+            $bName = trim((string)($firm['bank_name'] ?? ''));
+            $bAcc = trim((string)($firm['bank_account_no'] ?? ''));
+            if (!$shortParts && ($bName !== '' || $bAcc !== '')) {
+                $shortParts[] = $bName !== '' ? $bName : $bAcc;
+            }
+            $detail = implode(' - ', array_filter([$bName, $bAcc], 'strlen'));
+            if ($detail !== '') $detailParts[] = $detail;
+        }
+
+        $display = $shortParts ? implode(', ', $shortParts) : ($firmAbbr !== '' ? $firmAbbr : ($firmName !== '' ? $firmName : 'Bank unavailable'));
+        $titleParts = array_filter([$firmName, implode(' | ', $detailParts)], 'strlen');
+        $labels[$fid] = [
+            'label' => $display,
+            'title' => implode(' — ', $titleParts),
+        ];
+    }
+    return $labels;
+}
+
+function consultingFirmInvoiceBankLabels(PDO $db) {
+    try {
+        $firms = $db->query('SELECT * FROM consulting_firm')->fetchAll(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) {
+        return [];
+    }
+    $abbrRows = [];
+    try {
+        $abbrRows = $db->query("SELECT firm_ids, bank_abbr FROM consulting_abbrevation WHERE firm_ids IS NOT NULL AND TRIM(firm_ids) <> '' AND bank_abbr IS NOT NULL AND TRIM(bank_abbr) <> '' ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) {}
+    return consultingFirmInvoiceBankLabelsFromData($firms, $abbrRows, loadConsultingFirmBanks($db));
+}
+
 function resolveFirmBankOptions(array $bankOptionsByFirm, $firmName) {
     $firmName = trim((string)$firmName);
     if ($firmName === '') return [];

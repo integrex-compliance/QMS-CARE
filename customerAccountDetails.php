@@ -223,6 +223,7 @@
             $consultFirm = $statement->fetchAll();
 
             $firmBankOptionsByFirm = loadConsultingFirmBankOptionsMap($db);
+            $invoiceFirmBankLabels = consultingFirmInvoiceBankLabels($db);
 
             $allConsultant = "SELECT * FROM consultant";
             $statement = $db->prepare($allConsultant);
@@ -1171,7 +1172,7 @@
                                                     <table class="table compact-invoicing-table" style="margin-bottom: 0; width: 100%; border-collapse: separate; border-spacing: 0 3px;">
                                                         <thead>
                                                             <tr style="font-size: 9.5px; color: #64748b; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase;">
-                                                                <th scope="col" style="padding: 2px 3px; border: none; width: 24%;">CONSULTING FIRM</th>
+                                                                <th scope="col" style="padding: 2px 3px; border: none; width: 24%;">BANK A/C</th>
                                                                 <th scope="col" style="padding: 2px 3px; border: none; width: 25%;">INVOICE NO.</th>
                                                                 <th scope="col" style="padding: 2px 3px; border: none; width: 19%;">DATE</th>
                                                                 <th scope="col" style="padding: 2px 3px; border: none; width: 16%; text-align: right;">TAXABLE AMT.</th>
@@ -1186,7 +1187,13 @@
                                                                     ?>
                                                                     <tr class="inv-data-row" data-invoice-id="<?php echo (int)$sInv['invoice_id']; ?>" data-gross-amt="<?php echo $invGross; ?>">
                                                                         <td style="padding: 2px 4px; border: none;">
-                                                                            <div class="invoice-firm-name"><?php echo htmlspecialchars(trim((string)($sInv['firm_name'] ?? '')) ?: 'Firm unavailable', ENT_QUOTES, 'UTF-8'); ?></div>
+                                                                            <?php
+                                                                            $invFirmKey = trim((string)($sInv['firm_id'] ?? ''));
+                                                                            $invBankMeta = $invoiceFirmBankLabels[$invFirmKey] ?? null;
+                                                                            $invBankDisplay = $invBankMeta['label'] ?? (trim((string)($sInv['firm_abbrevation'] ?? '')) ?: (trim((string)($sInv['firm_name'] ?? '')) ?: 'Bank unavailable'));
+                                                                            $invBankTitle = $invBankMeta['title'] ?? trim((string)($sInv['firm_name'] ?? ''));
+                                                                            ?>
+                                                                            <div class="invoice-firm-name" title="<?php echo htmlspecialchars($invBankTitle, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($invBankDisplay, ENT_QUOTES, 'UTF-8'); ?></div>
                                                                         </td>
                                                                         <td style="padding: 2px 4px; border: none;">
                                                                             <span class="inv-pill" style="border: 1px solid #86efac; background: #f0fdf4; border-radius: 4px; padding: 1px 4px; display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; font-weight: 600; color: #166534; max-width: 100%;">
