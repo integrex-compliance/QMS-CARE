@@ -1442,7 +1442,7 @@
                                                     <span class="chip-item chip-tds" style="color: #d97706; font-weight: 700;">
                                                         TDS TOTAL: ₹<span class="val-tds-total"><?php echo number_format($consultTotalTds, 2); ?></span>
                                                     </span>
-                                                    <span class="chip-item chip-short" style="color: #7c3aed; font-weight: 700;">
+                                                    <span class="chip-item chip-short" style="color: #7c3aed; font-weight: 700;<?php echo round($consultTotalShortSettle, 2) > 0 ? '' : ' display: none;'; ?>">
                                                         SHORT SETTLE: ₹<span class="val-short-total"><?php echo number_format($consultTotalShortSettle, 2); ?></span>
                                                     </span>
                                                     <span class="chip-item chip-loss" style="color: #dc2626; font-weight: 700;<?php echo round($consultTotalBadDebt, 2) > 0 ? '' : ' display: none;'; ?>">

@@ -1218,6 +1218,7 @@ if (data[0]['tax_type'] === "CGST_SGST") {
             $card.find('.val-received-total').text(formatCurr(rcvTotal));
             $card.find('.val-tds-total').text(formatCurr(tdsTotal));
             $card.find('.val-short-total').text(formatCurr(shortTotal));
+            $card.find('.chip-short').toggle(Math.round(shortTotal * 100) > 0);
             $card.find('.val-loss-total').text(formatCurr(badTotal));
             $card.find('.chip-loss').toggle(Math.round(badTotal * 100) > 0);
 
