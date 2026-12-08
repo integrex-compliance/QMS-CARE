@@ -10,6 +10,79 @@ function paymentTableColumns(PDO $db, $table) {
     return $db->query('SHOW COLUMNS FROM `' . $table . '`')->fetchAll(PDO::FETCH_COLUMN);
 }
 
+function consultingFirmBankOptions(array $firms, array $abbrRows) {
+    $abbrsByFirmId = [];
+    foreach ($abbrRows as $row) {
+        $abbr = trim((string)($row['bank_abbr'] ?? ''));
+        if ($abbr === '') continue;
+        foreach (explode(',', (string)($row['firm_ids'] ?? '')) as $fid) {
+            $fid = trim($fid);
+            if ($fid !== '') {
+                $abbrsByFirmId[$fid][] = $abbr;
+            }
+        }
+    }
+    $byFirmName = [];
+    foreach ($firms as $firm) {
+        $firmName = trim((string)($firm['firm_name'] ?? ''));
+        $firmId = (string)($firm['consulting_firm_id'] ?? '');
+        if ($firmName === '' || $firmId === '') continue;
+        $bankName = trim((string)($firm['bank_name'] ?? ''));
+        $bankAcc = trim((string)($firm['bank_account_no'] ?? ''));
+        $abbrs = array_values(array_unique($abbrsByFirmId[$firmId] ?? []));
+        $options = [];
+        if ($abbrs) {
+            $extraParts = [];
+            if ($bankName !== '') $extraParts[] = $bankName;
+            if ($bankAcc !== '') $extraParts[] = $bankAcc;
+            $singleExtra = count($abbrs) === 1 ? implode(' - ', $extraParts) : '';
+            foreach ($abbrs as $abbr) {
+                $options[] = [
+                    'value' => $abbr,
+                    'label' => $singleExtra !== '' ? $abbr . ' (' . $singleExtra . ')' : $abbr,
+                ];
+            }
+        } elseif ($bankName !== '' || $bankAcc !== '') {
+            $fallbackVal = ($bankName !== '' && $bankAcc !== '') ? $bankName . ' - ' . $bankAcc : ($bankAcc !== '' ? $bankAcc : $bankName);
+            $options[] = ['value' => $fallbackVal, 'label' => $fallbackVal];
+        }
+        $byFirmName[$firmName] = $options;
+    }
+    return $byFirmName;
+}
+
+function resolveFirmBankOptions(array $bankOptionsByFirm, $firmName) {
+    $firmName = trim((string)$firmName);
+    if ($firmName === '') return [];
+    if (isset($bankOptionsByFirm[$firmName])) return $bankOptionsByFirm[$firmName];
+    foreach ($bankOptionsByFirm as $name => $options) {
+        if (strcasecmp($name, $firmName) === 0) return $options;
+    }
+    return [];
+}
+
+function receiptBankSelect(array $bankOptions, $selected, $serviceId, $access = '') {
+    $selected = (string)$selected;
+    $disabledAttr = ($access === 'readonly') ? ' disabled' : '';
+    $html = '<select data-row-id="' . htmlspecialchars((string)$serviceId, ENT_QUOTES, 'UTF-8') . '" class="consultingBankAcccountNo form-control" name="consultingBankAcccountNo" aria-label="Bank account"' . $disabledAttr . '>';
+    $html .= '<option value="">Bank / A/c</option>';
+    $found = ($selected === '');
+    foreach ($bankOptions as $opt) {
+        $val = (string)($opt['value'] ?? '');
+        $lbl = (string)($opt['label'] ?? $val);
+        if ($val === '') continue;
+        $isSelected = ($selected !== '' && $selected === $val);
+        if ($isSelected) $found = true;
+        $html .= '<option value="' . htmlspecialchars($val, ENT_QUOTES, 'UTF-8') . '"' . ($isSelected ? ' selected' : '') . '>'
+            . htmlspecialchars($lbl, ENT_QUOTES, 'UTF-8') . '</option>';
+    }
+    if (!$found) {
+        $html .= '<option value="' . htmlspecialchars($selected, ENT_QUOTES, 'UTF-8') . '" selected>'
+            . htmlspecialchars($selected, ENT_QUOTES, 'UTF-8') . '</option>';
+    }
+    return $html . '</select>';
+}
+
 function receiptInvoiceSelect(array $invoices, $selected, $access, array $otherInvoices = []) {
     $html = '<select class="receipt-invoice-select" data-saved="' . (int)$selected . '" aria-label="Invoice for receipt"' . ($access === 'readonly' ? ' disabled' : '') . '>';
     $html .= '<option value="0">No invoice</option>';

@@ -1303,6 +1303,9 @@ if (data[0]['tax_type'] === "CGST_SGST") {
                 var svcVal = $(this).val();
                 $('.service_title[data-row-id="' + rowId + '"] .serviceStatus').text(svcVal);
             }
+            if ($(this).hasClass('consulting-firm')) {
+                syncConsultingBankSelects(rowId);
+            }
             autoSaveService(rowId, 100);
         });
 
@@ -2388,6 +2391,62 @@ if (data[0]['tax_type'] === "CGST_SGST") {
             $row.find('td').first().append($choice);
         }
 
+        function escapeBankAttr(str) {
+            return String(str == null ? '' : str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function getConsultingFirmBankOptions(serviceId) {
+            var firmMap = window.firmBankOptionsByFirm || {};
+            var firmName = $.trim($('.consulting-firm[data-row-id="' + serviceId + '"]').val() || '');
+            if (!firmName) return [];
+            if (Object.prototype.hasOwnProperty.call(firmMap, firmName)) return firmMap[firmName];
+            var lower = firmName.toLowerCase();
+            for (var key in firmMap) {
+                if (Object.prototype.hasOwnProperty.call(firmMap, key) && key.toLowerCase() === lower) {
+                    return firmMap[key];
+                }
+            }
+            return [];
+        }
+
+        function buildConsultingBankSelectOptionsHtml(serviceId, selectedVal) {
+            var selected = selectedVal == null ? '' : String(selectedVal);
+            var options = getConsultingFirmBankOptions(serviceId);
+            var html = '<option value="">Bank / A/c</option>';
+            var found = (selected === '');
+            for (var i = 0; i < options.length; i++) {
+                var val = String(options[i].value || '');
+                var lbl = String(options[i].label || val);
+                if (!val) continue;
+                var isSelected = (selected !== '' && selected === val);
+                if (isSelected) found = true;
+                html += '<option value="' + escapeBankAttr(val) + '"' + (isSelected ? ' selected' : '') + '>' + escapeBankAttr(lbl) + '</option>';
+            }
+            if (!found) {
+                html += '<option value="' + escapeBankAttr(selected) + '" selected>' + escapeBankAttr(selected) + '</option>';
+            }
+            return html;
+        }
+
+        function buildConsultingBankSelectHtml(serviceId, selectedVal) {
+            return '<select data-row-id="' + escapeBankAttr(serviceId) + '" class="consultingBankAcccountNo form-control" name="consultingBankAcccountNo" aria-label="Bank account">' +
+                buildConsultingBankSelectOptionsHtml(serviceId, selectedVal) +
+                '</select>';
+        }
+
+        function syncConsultingBankSelects(serviceId) {
+            $('select.consultingBankAcccountNo[data-row-id="' + serviceId + '"]').each(function () {
+                var currentVal = $(this).val() || '';
+                $(this).html(buildConsultingBankSelectOptionsHtml(serviceId, currentVal));
+                if (currentVal !== '') $(this).val(currentVal);
+            });
+        }
+
         // Add regular payment row matching Image 2
         $(document).on('click', '.btn-add-payment-row', function (e) {
             e.preventDefault();
@@ -2416,7 +2475,7 @@ if (data[0]['tax_type'] === "CGST_SGST") {
                 '</td>' +
                 '<td style="padding: 2px 4px; border: none;">' +
                     '<div class="table-edit-control">' +
-                        '<input type="text" data-row-id="' + serviceId + '" class="consultingBankAcccountNo form-control" name="consultingBankAcccountNo" value="" placeholder="Bank / A/c" aria-label="Bank account" style="height: 23px; font-size: 11px; border: 1px solid #cbd5e1; border-radius: 4px; padding: 1px 6px;" />' +
+                        buildConsultingBankSelectHtml(serviceId, '') +
                     '</div>' +
                 '</td>' +
                 '<td style="padding: 2px 4px; border: none; text-align: center; vertical-align: middle;">' +
@@ -2495,7 +2554,7 @@ if (data[0]['tax_type'] === "CGST_SGST") {
                     '</td>' +
                     '<td style="padding: 2px 4px; border: none;">' +
                         '<div class="table-edit-control">' +
-                            '<input type="text" data-row-id="' + serviceId + '" class="consultingBankAcccountNo form-control" name="consultingBankAcccountNo" value="" placeholder="Bank / A/c" aria-label="Bank account" style="height: 23px; font-size: 11px; border: 1px solid #cbd5e1; border-radius: 4px; padding: 1px 6px;" />' +
+                            buildConsultingBankSelectHtml(serviceId, '') +
                         '</div>' +
                     '</td>' +
                     '<td style="padding: 2px 4px; border: none; text-align: center; vertical-align: middle;">' +
@@ -2547,7 +2606,7 @@ if (data[0]['tax_type'] === "CGST_SGST") {
                     '</td>' +
                     '<td style="padding: 2px 4px; border: none;">' +
                         '<div class="table-edit-control">' +
-                            '<input type="text" data-row-id="' + serviceId + '" class="consultingBankAcccountNo form-control" name="consultingBankAcccountNo" value="" placeholder="Bank / A/c" aria-label="Bank account" style="height: 23px; font-size: 11px; border: 1px solid #cbd5e1; border-radius: 4px; padding: 1px 6px;" />' +
+                            buildConsultingBankSelectHtml(serviceId, '') +
                         '</div>' +
                     '</td>' +
                     '<td style="padding: 2px 4px; border: none; text-align: center; vertical-align: middle;">' +

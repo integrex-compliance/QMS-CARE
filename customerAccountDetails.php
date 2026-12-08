@@ -127,6 +127,7 @@
                 $svcInvStmt->bindParam(':service_id', $serviceId);
                 $svcInvStmt->execute();
                 $currentServiceInvoices = $svcInvStmt->fetchAll(PDO::FETCH_ASSOC);
+                $serviceFirmBankOptions = resolveFirmBankOptions($firmBankOptionsByFirm ?? [], $service1['consulting_firm'] ?? '');
                 $svcTotalInvoiced = 0;
                 foreach ($currentServiceInvoices as $invItem) {
                     $svcTotalInvoiced += (float)$invItem['total_amount'];
@@ -220,6 +221,9 @@
             $statement = $db->prepare($allConsultFirms);
             $statement->execute();
             $consultFirm = $statement->fetchAll();
+
+            $firmBankAbbrRows = $db->query("SELECT firm_ids, bank_abbr FROM consulting_abbrevation WHERE firm_ids IS NOT NULL AND TRIM(firm_ids) <> '' AND bank_abbr IS NOT NULL AND TRIM(bank_abbr) <> '' ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
+            $firmBankOptionsByFirm = consultingFirmBankOptions($consultFirm, $firmBankAbbrRows);
 
             $allConsultant = "SELECT * FROM consultant";
             $statement = $db->prepare($allConsultant);
@@ -688,6 +692,7 @@
                 $svcInvStmt->bindParam(':service_id', $serviceId);
                 $svcInvStmt->execute();
                 $currentServiceInvoices = $svcInvStmt->fetchAll(PDO::FETCH_ASSOC);
+                $serviceFirmBankOptions = resolveFirmBankOptions($firmBankOptionsByFirm ?? [], $service1['consulting_firm'] ?? '');
                 $svcTotalInvoiced = 0;
                 foreach ($currentServiceInvoices as $invItem) {
                     $svcTotalInvoiced += (float)$invItem['total_amount'];
@@ -1358,7 +1363,7 @@
                                                                         </td>
                                                                         <td style="padding: 2px 4px; border: none;">
                                                                             <div class="table-edit-control">
-                                                                                <input type="text" data-row-id="<?php echo $serviceId; ?>" class="consultingBankAcccountNo form-control" name="consultingBankAcccountNo" value="<?php if (isset($consult['bank_ac'])) echo htmlspecialchars($consult['bank_ac']); ?>" placeholder="Bank / A/c" aria-label="Bank account" <?php echo $fieldAccess ?> style="height: 23px; font-size: 11px; border: 1px solid #cbd5e1; border-radius: 4px; padding: 1px 6px;" />
+                                                                                <?php echo receiptBankSelect($serviceFirmBankOptions ?? [], $consult['bank_ac'] ?? '', $serviceId, $fieldAccess); ?>
                                                                             </div>
                                                                         </td>
                                                                         <td style="padding: 2px 4px; border: none; text-align: center; vertical-align: middle;">
@@ -1400,7 +1405,7 @@
                                                                     </td>
                                                                     <td style="padding: 2px 4px; border: none;">
                                                                         <div class="table-edit-control">
-                                                                            <input type="text" data-row-id="<?php echo $serviceId; ?>" class="consultingBankAcccountNo form-control" name="consultingBankAcccountNo" value="" placeholder="Bank / A/c" aria-label="Bank account" <?php echo $fieldAccess ?> style="height: 23px; font-size: 11px; border: 1px solid #cbd5e1; border-radius: 4px; padding: 1px 6px;" />
+                                                                            <?php echo receiptBankSelect($serviceFirmBankOptions ?? [], '', $serviceId, $fieldAccess); ?>
                                                                         </div>
                                                                     </td>
                                                                     <td style="padding: 2px 4px; border: none; text-align: center; vertical-align: middle;">
@@ -1801,6 +1806,7 @@
     }
 </style>
 <script>
+    window.firmBankOptionsByFirm = <?php echo json_encode($firmBankOptionsByFirm ?? [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
     $(document).ready(function () {
         var ledgerRequest = null;
         $(".show-all-invoices").on('click', function () {
@@ -3546,13 +3552,19 @@ table.compact-payment-table.service_details tbody td {
 .service-payment-system-card .compact-payment-receipt-table tbody tr.row-is-short td {
     background: #faf5ff !important;
 }
-.service-payment-system-card .compact-payment-receipt-table input.form-control {
+.service-payment-system-card .compact-payment-receipt-table input.form-control,
+.service-payment-system-card .compact-payment-receipt-table select.consultingBankAcccountNo.form-control {
     height: 24px !important;
     min-height: 24px !important;
     max-height: 24px !important;
     padding: 1px 5px !important;
     font-size: 11px !important;
     border-radius: 4px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    background-color: #ffffff !important;
+    border: 1px solid #cbd5e1 !important;
+    color: #0f172a !important;
 }
 .service-payment-system-card .compact-payment-receipt-table .table-edit-control input.consultingPaymentReceived {
     background: #ffffff !important;
