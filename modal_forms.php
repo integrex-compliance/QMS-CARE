@@ -1071,46 +1071,19 @@ $listOfUsers = $statement->fetchAll();
                         </div>
                     </div>
 
-                    <!-- Bank Details -->
-                    <div class="row">
-                        <div class="col-sm-6 form-group">
-                            <label>Bank Name</label>
-                            <input type="text" class="form-control" id="bankName" name="bankName" placeholder="Bank Name">
-                        </div>
-                        <div class="col-sm-6 form-group">
-                            <label>Bank Account No.</label>
-                            <input type="number" class="form-control" id="bankAcNo" name="bankAcNo" placeholder="Bank Account No.">
+                    <!-- Bank Accounts (Multiple supported) -->
+                    <div class="row" style="margin-bottom: 8px;">
+                        <div class="col-sm-12">
+                            <div style="background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 4px; padding: 6px 10px; display: flex; align-items: center; justify-content: space-between;">
+                                <strong><i class="fa fa-university"></i> Bank Accounts</strong>
+                                <button type="button" class="btn btn-xs btn-primary addFirmBankRow"><i class="fa fa-plus"></i> Add Bank Account</button>
+                            </div>
                         </div>
                     </div>
-
-                    <div class="row">
-                        <div class="col-sm-6 form-group">
-                            <label>Bank Address</label>
-                            <textarea name="bankAddress" rows="2" class="form-control" id="bankAddress" placeholder="Bank Address"></textarea>
-                        </div>
-                        <div class="col-sm-6 form-group">
-                            <label>IFSC Code</label>
-                            <input type="text" class="form-control" id="ifscCode" name="ifscCode" placeholder="IFSC code">
-                        </div>
+                    <div id="firmBankError" style="display:none; margin-bottom: 8px;">
+                        <small><span id="firmBankErrorMsg" style="color:#c9513c;font-style:italic;"></span></small>
                     </div>
-
-                    <div class="row">
-                        <div class="col-sm-6 form-group">
-                            <label>MICR No.</label>
-                            <input type="text" class="form-control" id="micrNo" name="micrNo" placeholder="MICR No.">
-                        </div>
-
-                        <div class="row">
-                        <div class="newAbbrRow col-sm-6 form-group float-label-control">
-                        <label>Bank Abbreviation</label>
-                        <input type="text" class="form-control bankAbbreviation" name="bankAbbreviation" placeholder="Bank Abbreviation">
-                        </div>
-                        <div class="col-sm-6 form-group float-label-control">
-                        <a class="newConsultAbbr btn btn-primary"><i class="fa fa-plus"></i></a>
-                        </div>
-                        </div>
-                        <div class="row newConsultAbbrvation"></div>
-                        </div>
+                    <div class="firmBankAccountsList"></div>
 
                     <!-- Firm Other Info -->
                     <div class="row">
@@ -1249,40 +1222,19 @@ $listOfUsers = $statement->fetchAll();
                         </div>
                     </div>
 
-                    <!-- Row 4: Bank Details -->
-                    <div class="row">
-                        <div class="col-sm-6 form-group">
-                            <label>Bank Name</label>
-                            <input type="text" class="form-control" id="editbankName" name="editbankName" placeholder="Bank Name">
-                        </div>
-                        <div class="col-sm-6 form-group">
-                            <label>Account No.</label>
-                            <input type="number" class="form-control" id="editbankAcNo" name="editbankAcNo" placeholder="Bank Account No.">
+                    <!-- Row 4: Bank Accounts (Multiple supported) -->
+                    <div class="row" style="margin-bottom: 8px;">
+                        <div class="col-sm-12">
+                            <div style="background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 4px; padding: 6px 10px; display: flex; align-items: center; justify-content: space-between;">
+                                <strong><i class="fa fa-university"></i> Bank Accounts</strong>
+                                <button type="button" class="btn btn-xs btn-primary addEditFirmBankRow"><i class="fa fa-plus"></i> Add Bank Account</button>
+                            </div>
                         </div>
                     </div>
-
-                    <div class="row">
-                        <div class="col-sm-6 form-group">
-                            <label>Bank Address</label>
-                            <textarea name="editbankAddress" rows="2" class="form-control" id="editbankAddress" placeholder="Bank Address"></textarea>
-                        </div>
-                        <div class="col-sm-6 form-group">
-                            <label>IFSC Code</label>
-                            <input type="text" class="form-control" id="editifscCode" name="editifscCode" placeholder="IFSC Code">
-                        </div>
+                    <div id="editFirmBankError" style="display:none; margin-bottom: 8px;">
+                        <small><span id="editFirmBankErrorMsg" style="color:#c9513c;font-style:italic;"></span></small>
                     </div>
-
-                    <div class="row">
-                        <div class="col-sm-6 form-group">
-                            <label>MICR No.</label>
-                            <input type="text" class="form-control" id="editmicrNo" name="editmicrNo" placeholder="MICR No.">
-                        </div>
-                        <div class="col-sm-6 form-group">
-                            <label>Bank Abbreviation</label>
-                            <a class="btn btn-sm btn-primary newConsultAbbrAtEdit" style="margin-bottom: 5px;"><i class="fa fa-plus"></i> Add Abbreviation</a>
-                            <div class="editConsultAbbrvation"></div>
-                        </div>
-                    </div>
+                    <div class="editFirmBankAccountsList"></div>
 
                     <!-- Row 5: GST Addition -->
                     <div class="row">
@@ -2231,7 +2183,87 @@ $listOfUsers = $statement->fetchAll();
             $('.editFirmQuotation').removeClass('inputHighlight');
 //            $error = true;
         }
+        if (validateFirmBankRows('.editFirmBankAccountsList', '#editFirmBankError', '#editFirmBankErrorMsg')) {
+            $isError = true;
+        }
         return $isError;
+    }
+
+    function validateFirmBankRows(containerSelector, errorBoxSelector, errorMsgSelector) {
+        var $container = $(containerSelector);
+        var seenAccounts = {};
+        var seenAbbrs = {};
+        var errMsg = '';
+        $container.find('input, textarea').removeClass('inputHighlight');
+
+        $container.find('.firm-bank-card').each(function (idx) {
+            if (errMsg) return;
+            var $card = $(this);
+            var $bankName = $card.find('.firmBankNameInput');
+            var $accNo = $card.find('.firmBankAccInput');
+            var $abbr = $card.find('.firmBankAbbrInput');
+            var $ifsc = $card.find('.firmBankIfscInput');
+            var $micr = $card.find('.firmBankMicrInput');
+            var $addr = $card.find('.firmBankAddrInput');
+
+            var bankName = $.trim($bankName.val() || '');
+            var accNo = $.trim($accNo.val() || '');
+            var abbr = $.trim($abbr.val() || '');
+            var ifsc = $.trim($ifsc.val() || '').toUpperCase();
+            var micr = $.trim($micr.val() || '');
+            var addr = $.trim($addr.val() || '');
+
+            if (!bankName && !accNo && !abbr && !ifsc && !micr && !addr) {
+                return;
+            }
+            var rowNum = idx + 1;
+            if (!bankName) {
+                $bankName.addClass('inputHighlight');
+                errMsg = 'Bank Account #' + rowNum + ': Bank Name is required.';
+                return;
+            }
+            if (!accNo) {
+                $accNo.addClass('inputHighlight');
+                errMsg = 'Bank Account #' + rowNum + ': Account No. is required.';
+                return;
+            }
+            var digits = (accNo.match(/[0-9]/g) || []).length;
+            if (!/^[A-Za-z0-9\-\/\s]{4,35}$/.test(accNo) || digits < 4) {
+                $accNo.addClass('inputHighlight');
+                errMsg = 'Bank Account #' + rowNum + ': Enter a valid Account No. (at least 4 digits).';
+                return;
+            }
+            if (ifsc && !/^[A-Za-z0-9]{4,20}$/.test(ifsc)) {
+                $ifsc.addClass('inputHighlight');
+                errMsg = 'Bank Account #' + rowNum + ': IFSC Code must be alphanumeric.';
+                return;
+            }
+            var accKey = accNo.replace(/\s+/g, '').toLowerCase();
+            if (Object.prototype.hasOwnProperty.call(seenAccounts, accKey)) {
+                $accNo.addClass('inputHighlight');
+                errMsg = 'Duplicate Account No. (' + accNo + ') in this consulting firm.';
+                return;
+            }
+            seenAccounts[accKey] = true;
+
+            if (abbr) {
+                var abbrKey = abbr.toLowerCase();
+                if (Object.prototype.hasOwnProperty.call(seenAbbrs, abbrKey)) {
+                    $abbr.addClass('inputHighlight');
+                    errMsg = 'Duplicate Bank Abbreviation (' + abbr + ') in this consulting firm.';
+                    return;
+                }
+                seenAbbrs[abbrKey] = true;
+            }
+        });
+
+        if (errMsg) {
+            $(errorMsgSelector).text(errMsg);
+            $(errorBoxSelector).show();
+            return true;
+        }
+        $(errorBoxSelector).hide();
+        return false;
     }
 
     function validateFirm() {
@@ -2312,6 +2344,9 @@ $listOfUsers = $statement->fetchAll();
             $('#firmQuotationError').hide();
             $('.firmQuotation').removeClass('inputHighlight');
 //            $error = true;
+        }
+        if (validateFirmBankRows('.firmBankAccountsList', '#firmBankError', '#firmBankErrorMsg')) {
+            $isError = true;
         }
         return $isError;
     }
@@ -2985,6 +3020,101 @@ $('body').on('change', 'input[name="taxTypeEdit"]', function () {
             $('.editserviceDescTd').fadeIn("slow");
         });
 
+        function escapeFirmBankVal(val) {
+            return String(val == null ? '' : val)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function renumberFirmBankCards(containerSelector) {
+            var $cards = $(containerSelector).find('.firm-bank-card');
+            $cards.each(function (idx) {
+                var label = 'Bank Account #' + (idx + 1) + (idx === 0 ? ' (Primary)' : '');
+                $(this).find('.firm-bank-card-title').text(label);
+                $(this).find('.removeFirmBankRow').toggle($cards.length > 1);
+            });
+        }
+
+        function buildFirmBankCardHtml(prefix, bank) {
+            bank = bank || {};
+            var isEdit = (prefix === 'editFirmBank');
+            var nBank = isEdit ? 'editFirmBankName[]' : 'firmBankName[]';
+            var nAcc = isEdit ? 'editFirmBankAccountNo[]' : 'firmBankAccountNo[]';
+            var nAbbr = isEdit ? 'editFirmBankAbbr[]' : 'firmBankAbbr[]';
+            var nIfsc = isEdit ? 'editFirmBankIfsc[]' : 'firmBankIfsc[]';
+            var nMicr = isEdit ? 'editFirmBankMicr[]' : 'firmBankMicr[]';
+            var nAddr = isEdit ? 'editFirmBankAddress[]' : 'firmBankAddress[]';
+            return '<div class="firm-bank-card" style="border: 1px solid #cbd5e1; border-radius: 5px; padding: 8px 10px; margin-bottom: 8px; background: #fafbfc;">' +
+                '<div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">' +
+                    '<strong class="firm-bank-card-title" style="font-size: 12px; color: #1e293b;">Bank Account</strong>' +
+                    '<button type="button" class="btn btn-xs btn-danger removeFirmBankRow" title="Remove Bank Account"><i class="fa fa-trash"></i></button>' +
+                '</div>' +
+                '<div class="row">' +
+                    '<div class="col-sm-4 form-group" style="margin-bottom: 6px;">' +
+                        '<label style="font-size: 11px;">Bank Name</label>' +
+                        '<input type="text" class="form-control input-sm firmBankNameInput" name="' + nBank + '" placeholder="Bank Name" value="' + escapeFirmBankVal(bank.bank_name || '') + '">' +
+                    '</div>' +
+                    '<div class="col-sm-4 form-group" style="margin-bottom: 6px;">' +
+                        '<label style="font-size: 11px;">Account No.</label>' +
+                        '<input type="text" class="form-control input-sm firmBankAccInput" name="' + nAcc + '" placeholder="Bank Account No." value="' + escapeFirmBankVal(bank.bank_account_no || '') + '">' +
+                    '</div>' +
+                    '<div class="col-sm-4 form-group" style="margin-bottom: 6px;">' +
+                        '<label style="font-size: 11px;">Bank Abbr / Label</label>' +
+                        '<input type="text" class="form-control input-sm firmBankAbbrInput" name="' + nAbbr + '" placeholder="e.g. HDFC, ICICI" value="' + escapeFirmBankVal(bank.bank_abbr || '') + '">' +
+                    '</div>' +
+                '</div>' +
+                '<div class="row">' +
+                    '<div class="col-sm-3 form-group" style="margin-bottom: 4px;">' +
+                        '<label style="font-size: 11px;">IFSC Code</label>' +
+                        '<input type="text" class="form-control input-sm firmBankIfscInput" name="' + nIfsc + '" placeholder="IFSC Code" value="' + escapeFirmBankVal(bank.ifsc_code || '') + '">' +
+                    '</div>' +
+                    '<div class="col-sm-3 form-group" style="margin-bottom: 4px;">' +
+                        '<label style="font-size: 11px;">MICR No.</label>' +
+                        '<input type="text" class="form-control input-sm firmBankMicrInput" name="' + nMicr + '" placeholder="MICR No." value="' + escapeFirmBankVal(bank.micr_no || '') + '">' +
+                    '</div>' +
+                    '<div class="col-sm-6 form-group" style="margin-bottom: 4px;">' +
+                        '<label style="font-size: 11px;">Bank Address</label>' +
+                        '<input type="text" class="form-control input-sm firmBankAddrInput" name="' + nAddr + '" placeholder="Bank Address" value="' + escapeFirmBankVal(bank.bank_address || '') + '">' +
+                    '</div>' +
+                '</div>' +
+            '</div>';
+        }
+
+        window.renderFirmBankRows = function (containerSelector, prefix, banks) {
+            var $container = $(containerSelector);
+            $container.empty();
+            var list = (banks && banks.length) ? banks : [{}];
+            for (var i = 0; i < list.length; i++) {
+                $container.append(buildFirmBankCardHtml(prefix, list[i]));
+            }
+            renumberFirmBankCards(containerSelector);
+        };
+
+        window.renderFirmBankRows('.firmBankAccountsList', 'firmBank', [{}]);
+
+        $(document).on('click', '.addFirmBankRow', function () {
+            $('.firmBankAccountsList').append(buildFirmBankCardHtml('firmBank', {}));
+            renumberFirmBankCards('.firmBankAccountsList');
+        });
+
+        $(document).on('click', '.addEditFirmBankRow', function () {
+            $('.editFirmBankAccountsList').append(buildFirmBankCardHtml('editFirmBank', {}));
+            renumberFirmBankCards('.editFirmBankAccountsList');
+        });
+
+        $(document).on('click', '.removeFirmBankRow', function () {
+            var $container = $(this).closest('.firmBankAccountsList, .editFirmBankAccountsList');
+            $(this).closest('.firm-bank-card').remove();
+            if (!$container.find('.firm-bank-card').length) {
+                var prefix = $container.hasClass('editFirmBankAccountsList') ? 'editFirmBank' : 'firmBank';
+                $container.append(buildFirmBankCardHtml(prefix, {}));
+            }
+            renumberFirmBankCards($container);
+        });
+
         $('.addConsultingFirm').click(function (e) {
             var firmServiceArray = [];
             $(".serviceDescription").each(function () {
@@ -2993,8 +3123,8 @@ $('body').on('change', 'input[name="taxTypeEdit"]', function () {
             $('#firmServicesHidden').val(firmServiceArray.join("~"));
 
             var bankAbbrArray = [];
-            $(".bankAbbreviation").each(function () {
-                bankAbbrArray.push($(this).val());
+            $(".firmBankAccountsList .firmBankAbbrInput").each(function () {
+                if ($.trim($(this).val())) bankAbbrArray.push($.trim($(this).val()));
             });
             $('#firmBankAbbrHidden').val(bankAbbrArray.join("~"));
             if (validateFirm()) {
@@ -3023,8 +3153,8 @@ $('body').on('change', 'input[name="taxTypeEdit"]', function () {
             $('#editAbbrIdHidden').val(firmAbbreviationIdArray.join("~"));
 
             var firmAbbreviationArray = [];
-            $(".editbankAbbreviation").each(function () {
-                firmAbbreviationArray.push($(this).val());
+            $(".editFirmBankAccountsList .firmBankAbbrInput").each(function () {
+                if ($.trim($(this).val())) firmAbbreviationArray.push($.trim($(this).val()));
             });
 
             $('#editbankAbbreviationHidden').val(firmAbbreviationArray.join("~"));

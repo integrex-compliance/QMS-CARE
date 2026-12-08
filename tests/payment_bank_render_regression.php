@@ -68,4 +68,61 @@ foreach (['', 'readonly'] as $access) {
 $empty = renderBankTable([], '', $integrexOptions);
 checkBank($empty->query('//tbody/tr/td')->length === 6, 'First payment row must align with the bank header');
 checkBank($empty->query('//td[5]//select[@name="consultingBankAcccountNo"]/option[@value="HDFC"]')->length === 1, 'New payment row must offer relevant firm bank option');
-echo "PASS: consulting firm bank options, saved/legacy escaping, receipt/loss/adjustment rows, empty row, readonly access and no duplicate bank fields\n";
+
+// Multi-bank Master Creator schema, validation, persistence and Payment System mapping
+$db = new PDO('sqlite::memory:');
+$db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+$db->exec('CREATE TABLE consulting_firm (consulting_firm_id INTEGER PRIMARY KEY AUTOINCREMENT, firm_name TEXT, bank_name TEXT, bank_account_no TEXT, bank_address TEXT, ifsc_code TEXT, micr_no TEXT)');
+$db->exec('CREATE TABLE consulting_abbrevation (id INTEGER PRIMARY KEY AUTOINCREMENT, firm_ids TEXT, cert_id TEXT, bank_abbr TEXT)');
+$db->exec("INSERT INTO consulting_firm (consulting_firm_id, firm_name) VALUES (34, 'INTEGREX COMPLIANCE TECH PRIVATE LIMITED')");
+ensureConsultingFirmBanksSchema($db);
+
+$posted = collectPostedConsultingFirmBanks([
+    'firmBankName' => ['HDFC Bank', 'ICICI Bank'],
+    'firmBankAccountNo' => ['50200112371211', '000905012345'],
+    'firmBankAbbr' => ['HDFC', 'ICICI'],
+    'firmBankIfsc' => ['hdfc0007692', 'icic0000009'],
+    'firmBankMicr' => ['', ''],
+    'firmBankAddress' => ['Pune', 'Mumbai'],
+], false);
+$validated = validateConsultingFirmBanks($posted);
+checkBank(count($validated) === 2 && $validated[0]['ifsc_code'] === 'HDFC0007692', 'Multiple valid bank accounts must validate and normalize IFSC');
+
+saveConsultingFirmBanks($db, 34, $validated);
+syncConsultingFirmAbbrs($db, 34, $validated);
+
+$multiMap = loadConsultingFirmBankOptionsMap($db);
+$multiOptions = resolveFirmBankOptions($multiMap, 'INTEGREX COMPLIANCE TECH PRIVATE LIMITED');
+checkBank(count($multiOptions) === 2, 'Payment system must show all multiple bank accounts configured for the consulting firm');
+checkBank(isValidConsultingBankForFirm($multiMap, 'INTEGREX COMPLIANCE TECH PRIVATE LIMITED', 'HDFC') === true, 'Primary firm bank must validate');
+checkBank(isValidConsultingBankForFirm($multiMap, 'INTEGREX COMPLIANCE TECH PRIVATE LIMITED', 'ICICI') === true, 'Second firm bank must validate');
+checkBank(isValidConsultingBankForFirm($multiMap, 'INTEGREX COMPLIANCE TECH PRIVATE LIMITED', 'OTHER_BANK') === false, 'Unconfigured bank must fail firm validation');
+checkBank($db->query("SELECT bank_account_no FROM consulting_firm WHERE consulting_firm_id = 34")->fetchColumn() === '50200112371211', 'Primary bank must sync back to consulting_firm');
+
+$dupThrown = false;
+try {
+    validateConsultingFirmBanks([
+        ['bank_name' => 'HDFC', 'bank_account_no' => '12345678', 'bank_abbr' => 'HDFC1'],
+        ['bank_name' => 'HDFC', 'bank_account_no' => '12345678', 'bank_abbr' => 'HDFC2'],
+    ]);
+} catch (InvalidArgumentException $e) {
+    $dupThrown = true;
+}
+checkBank($dupThrown, 'Duplicate account numbers in the same firm must be rejected');
+
+$dupAbbrThrown = false;
+try {
+    validateConsultingFirmBanks([
+        ['bank_name' => 'HDFC', 'bank_account_no' => '12345678', 'bank_abbr' => 'HDFC'],
+        ['bank_name' => 'ICICI', 'bank_account_no' => '87654321', 'bank_abbr' => 'hdfc'],
+    ]);
+} catch (InvalidArgumentException $e) {
+    $dupAbbrThrown = true;
+}
+checkBank($dupAbbrThrown, 'Duplicate bank abbreviations in the same firm must be rejected');
+
+$multiXpath = renderBankTable([['consulting_id' => 1, 'bank_ac' => 'ICICI', 'consulting_fees' => 'Payment', 'consulting_payment_received' => 500]], '', $multiOptions);
+checkBank($multiXpath->query('//td[5]//select[@name="consultingBankAcccountNo"]/option[@value="HDFC"]')->length === 1, 'First firm bank must appear in payment dropdown');
+checkBank($multiXpath->query('//td[5]//select[@name="consultingBankAcccountNo"]/option[@value="ICICI" and @selected]')->length === 1, 'Second firm bank must appear and stay selected in payment dropdown');
+
+echo "PASS: multi-bank Master Creator validation/persistence, firm-scoped dropdown options, saved/legacy escaping, readonly access and no duplicate bank fields\n";

@@ -5,7 +5,9 @@
 
     include_once './header.php';
     include_once './dbConnect.php';
+    require_once __DIR__ . '/payment_schema.php';
     require_once __DIR__ . '/service_stage_config.php';
+    ensureConsultingFirmBanksSchema($db);
     ensureServiceStageConfig($db);
     if (empty($_SESSION['service_stage_config_csrf'])) $_SESSION['service_stage_config_csrf'] = bin2hex(random_bytes(32));
 
@@ -26,6 +28,12 @@
     $statement = $db->prepare($consultingFirm);
     $statement->execute();
     $firmList = $statement->fetchAll();
+
+    $firmBankCounts = [];
+    foreach (loadConsultingFirmBanks($db) as $fbRow) {
+        $fid = (int)($fbRow['consulting_firm_id'] ?? 0);
+        if ($fid > 0) $firmBankCounts[$fid] = ($firmBankCounts[$fid] ?? 0) + 1;
+    }
 
 //    consultants
     $consultant = "SELECT * from consultant";
@@ -160,8 +168,11 @@
                         <div class="row" style="">
                             <div class="well" style="max-height: 280px;overflow: auto;">
                                 <ul class="list-group checked-list-box operateFirm">
-                                    <?php foreach ($firmList as $firm) { ?>
-                                        <li class="list-group-item" ><?php echo $firm['firm_name'] ?><a class="deleteFirm" data-id="<?php echo $firm['consulting_firm_id'] ?>" style="float: right" title="Delete Consulting Firm"><i class="fa fa-trash"></i></a><a class="editFirm" data-id="<?php echo $firm['consulting_firm_id'] ?>" style="float: right; padding-right: 5px" title="Edit Consulting Firm"><i class="fa fa-edit"></i></a></li>                                
+                                    <?php foreach ($firmList as $firm) {
+                                        $fid = (int)$firm['consulting_firm_id'];
+                                        $bCount = $firmBankCounts[$fid] ?? ((trim((string)($firm['bank_name'] ?? '')) !== '' || trim((string)($firm['bank_account_no'] ?? '')) !== '') ? 1 : 0);
+                                        ?>
+                                        <li class="list-group-item" ><?php echo htmlspecialchars($firm['firm_name'], ENT_QUOTES, 'UTF-8'); ?><?php if ($bCount > 0) { ?> <span class="badge" style="background:#e0f2fe; color:#0369a1; font-size:10px; font-weight:600;"><?php echo $bCount . ($bCount === 1 ? ' Bank' : ' Banks'); ?></span><?php } ?><a class="deleteFirm" data-id="<?php echo $firm['consulting_firm_id'] ?>" style="float: right" title="Delete Consulting Firm"><i class="fa fa-trash"></i></a><a class="editFirm" data-id="<?php echo $firm['consulting_firm_id'] ?>" style="float: right; padding-right: 5px" title="Edit Consulting Firm"><i class="fa fa-edit"></i></a></li>                                
                                     <?php } ?>
                                 </ul>
                             </div>
@@ -968,6 +979,10 @@
         });
 
         $('.addNewFirm').click(function () {
+            var $form = $('#firmAdd form');
+            if ($form.length) $form[0].reset();
+            if (window.renderFirmBankRows) window.renderFirmBankRows('.firmBankAccountsList', 'firmBank', [{}]);
+            $('#firmBankError').hide();
             $('#firmAdd').modal("show");
         });
 
@@ -1038,11 +1053,10 @@ $.ajax({
         $('#editfirmAddress').val(data[0]['firm_address']);
         $('#editfirmContact').val(data[0]['firm_contact']);
         $('#editpanNo').val(data[0]['firm_pan_no']);
-        $('#editbankName').val(data[0]['bank_name']);
-        $('#editbankAcNo').val(data[0]['bank_account_no']);
-        $('#editbankAddress').val(data[0]['bank_address']);
-        $('#editifscCode').val(data[0]['ifsc_code']);
-        $('#editmicrNo').val(data[0]['micr_no']);
+        if (window.renderFirmBankRows) {
+            window.renderFirmBankRows('.editFirmBankAccountsList', 'editFirmBank', data[3] || []);
+        }
+        $('#editFirmBankError').hide();
         $('#editFirmAbbreviation').val(data[0]['firm_abbrevation']);
         $('#editFirmInvoice').val(data[0]['invoice_no']);
         $('#editFirmQuotation').val(data[0]['quotation_no']);
@@ -1065,16 +1079,6 @@ $.ajax({
                 <input type="text" name = "serviceDescription" rows = "2" class = "form-control form-group serviceDescription" id = "serviceDescription" placeholder = "Service Description" value="' + data[1][key]['service_desc'] + '">\n\
                 <input type="hidden" class="serviceDescId" id="serviceDescId" name="serviceDescId" value="' + data[1][key]['service_id'] + '">\n\
                 </div></div > ');
-        }
-
-        // Loop for bank abbreviations
-        for (var key in data[2]) {
-            $('.editConsultAbbrvation').append('<div class="newAbbrRowParent"><div class="newAbbrRow col-sm-10 form-group float-label-control ">\n\
-                <label>Bank Abbreviation</label>\n\
-                <input type="text" class="editbankAbbreviation" id="editbankAbbreviation" name="editbankAbbreviation" placeholder="Bank Abbreviation" value="' + data[2][key]['bank_abbr'] + '">\n\
-                </div><div class="col-sm-2 form-group deleteNewConsultAbbrParent float-label-control">\n\
-                <a class="deleteNewConsultAbbr" style="float: right;"><i class="fa fa-remove"></i></a>\n\
-                <input type="hidden" class="editAbbrId" id="editAbbrId" name="editAbbrId" value="' + data[2][key]['id'] + '"></div></div>');
         }
 
         $('#editFirm').modal("show");

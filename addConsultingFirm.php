@@ -8,7 +8,9 @@
 
 session_start();
 include_once './dbConnect.php';
+require_once __DIR__ . '/payment_schema.php';
 include 'utility.php';
+ensureConsultingFirmBanksSchema($db);
 
 function uploadFile($file, $varName) {
     $target_file = null;
@@ -76,17 +78,19 @@ if (isset($_POST['consultingFirmName']) && !empty($_POST['consultingFirmName']) 
         else
             $tf1 = "";
 
-        $services = explode('~', $_POST['firmServicesHidden']);
-        $bankAbbr = explode('~', $_POST['firmBankAbbrHidden']);
+        $services = explode('~', $_POST['firmServicesHidden'] ?? '');
+        $bankAbbr = explode('~', $_POST['firmBankAbbrHidden'] ?? '');
+        $validatedBanks = validateConsultingFirmBanks(collectPostedConsultingFirmBanks($_POST, false));
+        $primaryBank = $validatedBanks[0] ?? ['bank_name' => '', 'bank_account_no' => '', 'bank_address' => '', 'ifsc_code' => '', 'micr_no' => ''];
 
         $consultingFirmEmail = "";
         $firmAddress = "";
         $panNo = "";
-        $bankName = "";
-        $bankAddress = "";
-        $bankAcNo = "";
-        $ifscCode = "";
-        $micrNo = "";
+        $bankName = $primaryBank['bank_name'];
+        $bankAddress = $primaryBank['bank_address'];
+        $bankAcNo = $primaryBank['bank_account_no'];
+        $ifscCode = $primaryBank['ifsc_code'];
+        $micrNo = $primaryBank['micr_no'];
         $firmAbbreviation = "";
         $firmInvoice = "";
         $firmQuotation = "";
@@ -101,26 +105,6 @@ if (isset($_POST['consultingFirmName']) && !empty($_POST['consultingFirmName']) 
 
         if (isset($_POST['panNo']) && !empty($_POST['panNo'])) {
             $panNo = $_POST['panNo'];
-        }
-
-        if (isset($_POST['bankName']) && !empty($_POST['bankName'])) {
-            $bankName = $_POST['bankName'];
-        }
-
-        if (isset($_POST['bankAddress']) && !empty($_POST['bankAddress'])) {
-            $bankAddress = $_POST['bankAddress'];
-        }
-
-        if (isset($_POST['bankAcNo']) && !empty($_POST['bankAcNo'])) {
-            $bankAcNo = $_POST['bankAcNo'];
-        }
-
-        if (isset($_POST['ifscCode']) && !empty($_POST['ifscCode'])) {
-            $ifscCode = $_POST['ifscCode'];
-        }
-
-        if (isset($_POST['micrNo']) && !empty($_POST['micrNo'])) {
-            $micrNo = $_POST['micrNo'];
         }
 
         if (isset($_POST['firmAbbreviation']) && !empty($_POST['firmAbbreviation'])) {
@@ -185,19 +169,16 @@ if ($isGstApplicable === 'Yes' && isset($_POST['gstPercent'])) {
                 }
             }
 
-            for ($i = 0; $i < count($bankAbbr); ++$i) {
-                if ($bankAbbr[$i] != "") {
-                    $addBankAbbrivations = "INSERT INTO consulting_abbrevation (firm_ids, bank_abbr) VALUES (:firmId,:abbr)";
-                    $statement = $db->prepare($addBankAbbrivations);
-                    $statement->bindParam(':firmId', $firm_id);
-                    $statement->bindParam(':abbr', $bankAbbr[$i]);
-                    $statement->execute();
-                }
-            }
+            saveConsultingFirmBanks($db, $firm_id, $validatedBanks);
+            syncConsultingFirmAbbrs($db, $firm_id, $validatedBanks, $bankAbbr);
         }
         header("Location: masterData.php");
+    } catch (InvalidArgumentException $ex) {
+        echo "<script>alert(" . json_encode($ex->getMessage()) . "); history.back();</script>";
+        exit;
     } catch (Exception $ex) {
-        
+        echo "<script>alert('Unable to save consulting firm.'); history.back();</script>";
+        exit;
     }
 } else if (isset($_GET['firmId']) && !empty($_GET['firmId'])) {
     try {
@@ -213,6 +194,11 @@ if ($isGstApplicable === 'Yes' && isset($_POST['gstPercent'])) {
             
             $dltAbbr = "DELETE FROM consulting_abbrevation WHERE firm_ids = :firm_id";
             $statement = $db->prepare($dltAbbr);
+            $statement->bindParam(':firm_id', $_GET['firmId']);
+            $statement->execute();
+
+            $dltBanks = "DELETE FROM consulting_firm_banks WHERE consulting_firm_id = :firm_id";
+            $statement = $db->prepare($dltBanks);
             $statement->bindParam(':firm_id', $_GET['firmId']);
             $statement->execute();
             
@@ -246,7 +232,37 @@ if ($isGstApplicable === 'Yes' && isset($_POST['gstPercent'])) {
         $statement->execute();
         $bankAbbr = $statement->fetchAll();
 
-        echo json_encode(array($firm, $services, $bankAbbr));
+        $firmBanksStmt = $db->prepare("SELECT * FROM consulting_firm_banks WHERE consulting_firm_id = :firm_id ORDER BY is_primary DESC, id ASC");
+        $firmBanksStmt->bindParam(':firm_id', $_GET['firmid']);
+        $firmBanksStmt->execute();
+        $firmBanks = $firmBanksStmt->fetchAll(PDO::FETCH_ASSOC);
+        if (!$firmBanks && $firm) {
+            $hasFirmBank = trim((string)($firm['bank_name'] ?? '')) !== '' || trim((string)($firm['bank_account_no'] ?? '')) !== '' || !empty($bankAbbr);
+            if ($hasFirmBank) {
+                $firmBanks[] = [
+                    'bank_name' => $firm['bank_name'] ?? '',
+                    'bank_account_no' => $firm['bank_account_no'] ?? '',
+                    'bank_address' => $firm['bank_address'] ?? '',
+                    'ifsc_code' => $firm['ifsc_code'] ?? '',
+                    'micr_no' => $firm['micr_no'] ?? '',
+                    'bank_abbr' => $bankAbbr[0]['bank_abbr'] ?? '',
+                ];
+                for ($bi = 1; $bi < count($bankAbbr); $bi++) {
+                    if (trim((string)($bankAbbr[$bi]['bank_abbr'] ?? '')) !== '') {
+                        $firmBanks[] = [
+                            'bank_name' => '',
+                            'bank_account_no' => '',
+                            'bank_address' => '',
+                            'ifsc_code' => '',
+                            'micr_no' => '',
+                            'bank_abbr' => $bankAbbr[$bi]['bank_abbr'],
+                        ];
+                    }
+                }
+            }
+        }
+
+        echo json_encode(array($firm, $services, $bankAbbr, $firmBanks));
     } catch (Exception $ex) {
         
     }

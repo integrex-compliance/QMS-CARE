@@ -1,7 +1,9 @@
 <?php
 session_start();
 include_once './dbConnect.php';
+require_once __DIR__ . '/payment_schema.php';
 include 'utility.php';
+ensureConsultingFirmBanksSchema($db);
 
 function uploadFile($file, $varName) {
     $target_file = null;
@@ -46,10 +48,12 @@ if (isset($_POST['firmServicesId']) && !empty($_POST['firmServicesId'])) {
         if (isset($_FILES["editFirmSignature"]) && !($_FILES['editFirmSignature']['size'] == 0))
             $tf1 = uploadFile($file, "editFirmSignature");
 
-        $services = explode('~', $_POST['editfirmServicesHidden']);
-        $servicesids = explode('~', $_POST['editfirmServicesIdHidden']);
-        $abbreviationId = explode('~', $_POST['editAbbrIdHidden']);
-        $abbreviation = explode('~', $_POST['editbankAbbreviationHidden']);
+        $services = explode('~', $_POST['editfirmServicesHidden'] ?? '');
+        $servicesids = explode('~', $_POST['editfirmServicesIdHidden'] ?? '');
+        $abbreviationId = explode('~', $_POST['editAbbrIdHidden'] ?? '');
+        $abbreviation = explode('~', $_POST['editbankAbbreviationHidden'] ?? '');
+        $validatedBanks = validateConsultingFirmBanks(collectPostedConsultingFirmBanks($_POST, true));
+        $primaryBank = $validatedBanks[0] ?? ['bank_name' => '', 'bank_account_no' => '', 'bank_address' => '', 'ifsc_code' => '', 'micr_no' => ''];
 
         // Read GST fields from POST
         $is_gst_applicable = isset($_POST['editisGstApplicable']) ? $_POST['editisGstApplicable'] : 'No';
@@ -81,11 +85,11 @@ if (isset($_POST['firmServicesId']) && !empty($_POST['firmServicesId'])) {
         $statement->bindParam(':firmAddress', $_POST['editfirmAddress']);
         $statement->bindParam(':firmContact', $_POST['editfirmContact']);
         $statement->bindParam(':pan_no', $_POST['editpanNo']);
-        $statement->bindParam(':bank_name', $_POST['editbankName']);
-        $statement->bindParam(':bank_address', $_POST['editbankAddress']);
-        $statement->bindParam(':acount_no', $_POST['editbankAcNo']);
-        $statement->bindParam(':ifsc_code', $_POST['editifscCode']);
-        $statement->bindParam(':micr_no', $_POST['editmicrNo']);
+        $statement->bindParam(':bank_name', $primaryBank['bank_name']);
+        $statement->bindParam(':bank_address', $primaryBank['bank_address']);
+        $statement->bindParam(':acount_no', $primaryBank['bank_account_no']);
+        $statement->bindParam(':ifsc_code', $primaryBank['ifsc_code']);
+        $statement->bindParam(':micr_no', $primaryBank['micr_no']);
         $statement->bindParam(':firm_abbr', $_POST['editFirmAbbreviation']);
         $statement->bindParam(':invoice_no', $_POST['editFirmInvoice']);
         $statement->bindParam(':quotatio_no', $_POST['editFirmQuotation']);
@@ -108,21 +112,8 @@ if (isset($_POST['firmServicesId']) && !empty($_POST['firmServicesId'])) {
                 }
             }
 
-        // Delete & re-insert abbreviations
-        $dltFirmAbbr = "DELETE FROM consulting_abbrevation WHERE firm_ids = :id";
-        $stmt = $db->prepare($dltFirmAbbr);
-        $stmt->bindParam(':id', $_POST['firmServicesId']);
-        $stmt->execute();
-
-        for ($i = 0; $i < count($abbreviation); ++$i) {
-            if ($abbreviation[$i] != '') {                
-                $add = "INSERT INTO consulting_abbrevation (firm_ids, bank_abbr) VALUES (:id, :abbrevation)";
-                $stmt = $db->prepare($add);
-                $stmt->bindParam(':id', $_POST['firmServicesId']);
-                $stmt->bindParam(':abbrevation', $abbreviation[$i]);
-                $stmt->execute();
-            }
-        }
+        saveConsultingFirmBanks($db, $_POST['firmServicesId'], $validatedBanks);
+        syncConsultingFirmAbbrs($db, $_POST['firmServicesId'], $validatedBanks, $abbreviation);
 
         // Handle uploaded logo
         if ($tf != null) {
@@ -143,8 +134,12 @@ if (isset($_POST['firmServicesId']) && !empty($_POST['firmServicesId'])) {
         }
 
         header("Location: masterData.php");
+    } catch (InvalidArgumentException $ex) {
+        echo "<script>alert(" . json_encode($ex->getMessage()) . "); history.back();</script>";
+        exit;
     } catch (Exception $ex) {
-        echo $ex->getMessage();
+        echo "<script>alert(" . json_encode($ex->getMessage()) . "); history.back();</script>";
+        exit;
     }
 }
 ?>

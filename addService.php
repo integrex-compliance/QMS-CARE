@@ -113,11 +113,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 if (isset($_GET['serviceId']) && !empty($_GET['serviceId'])) {
     try {
         $db->beginTransaction();
-        $existingService = $db->prepare('SELECT service_id FROM services WHERE service_id = :id AND customer_id = :customer');
+        $existingService = $db->prepare('SELECT service_id, consulting_firm FROM services WHERE service_id = :id AND customer_id = :customer');
         $existingService->execute(array(':id' => $_GET['serviceId'], ':customer' => $_GET['customer_id']));
-        if (!$existingService->fetch()) {
+        $existingServiceRow = $existingService->fetch(PDO::FETCH_ASSOC);
+        if (!$existingServiceRow) {
             throw new RuntimeException('Service not found for this customer');
         }
+        $firmBankOptionsByFirm = loadConsultingFirmBankOptionsMap($db);
+        $activeConsultingFirm = trim((string)($_GET['consultingfirm'] ?? '')) !== ''
+            ? trim((string)$_GET['consultingfirm'])
+            : trim((string)($existingServiceRow['consulting_firm'] ?? ''));
 //        cretification details
         $cbrowid = explode('~', $_GET['cbRows']);
         $cbContractDetails = explode('~', $_GET['cbContractDetails']);
@@ -262,6 +267,22 @@ if (isset($_GET['serviceId']) && !empty($_GET['serviceId'])) {
                         $check = $db->prepare("SELECT invoice_id FROM invoice_details WHERE invoice_id = ? AND service_id = ? AND customer_id = ? AND is_deleted = 'No'" . $lock);
                         $check->execute([$choice, $_GET['serviceId'], $_GET['customer_id']]);
                         if (!$check->fetchColumn()) throw new InvalidArgumentException('Choose an active invoice from this service.');
+                    }
+                }
+                if (!$deleting && isset($consultingBankAcccountNo[$i]) && trim((string)$consultingBankAcccountNo[$i]) !== '') {
+                    $submittedBank = trim((string)$consultingBankAcccountNo[$i]);
+                    $priorBank = null;
+                    if ($prior !== null) {
+                        $priorBank = trim((string)($prior['bank_ac'] ?? ''));
+                    } elseif ($receiptId) {
+                        $prevBankStmt = $db->prepare('SELECT bank_ac FROM consulting WHERE consulting_id = ? AND service_id = ?');
+                        $prevBankStmt->execute([$receiptId, $_GET['serviceId']]);
+                        $priorBank = trim((string)$prevBankStmt->fetchColumn());
+                    }
+                    if ($priorBank === null || $submittedBank !== $priorBank) {
+                        if (!isValidConsultingBankForFirm($firmBankOptionsByFirm, $activeConsultingFirm, $submittedBank)) {
+                            throw new InvalidArgumentException('Select a valid bank account configured for this consulting firm.');
+                        }
                     }
                 }
                 if ($cDetailVal == '') {
@@ -523,6 +544,8 @@ if (isset($_GET['serviceId']) && !empty($_GET['serviceId'])) {
                 }
             }
             if ($consultingDetails != "") {
+                $firmBankOptionsByFirm = loadConsultingFirmBankOptionsMap($db);
+                $createConsultingFirm = trim((string)($_GET['consultingfirm'] ?? ''));
                 for ($i = 0; $i < count($consultingDetails); ++$i) {
                     $cDetailVal = trim($consultingDetails[$i]);
                     $tdsVal = isset($consultingTds[$i]) && $consultingTds[$i] !== '' ? $consultingTds[$i] : '0';
@@ -530,6 +553,11 @@ if (isset($_GET['serviceId']) && !empty($_GET['serviceId'])) {
                     $badVal = isset($consultingBadDebt[$i]) && $consultingBadDebt[$i] !== '' ? $consultingBadDebt[$i] : '0';
 
                     if ($cDetailVal != '' || (isset($consultingPayment[$i]) && $consultingPayment[$i] > 0) || (float)$tdsVal > 0 || (float)$shortVal > 0 || (float)$badVal > 0) {
+                        if (isset($consultingBankAcccountNo[$i]) && trim((string)$consultingBankAcccountNo[$i]) !== '') {
+                            if (!isValidConsultingBankForFirm($firmBankOptionsByFirm, $createConsultingFirm, $consultingBankAcccountNo[$i])) {
+                                throw new InvalidArgumentException('Select a valid bank account configured for this consulting firm.');
+                            }
+                        }
                         if ($cDetailVal == '') {
                             $cDetailVal = 'Payment';
                         }
@@ -611,6 +639,10 @@ if (isset($_GET['serviceId']) && !empty($_GET['serviceId'])) {
 
         $db->commit();
         echo json_encode(array($serviceStatus, $cbIds, $consultingIds));
+    } catch (InvalidArgumentException $ex) {
+        if ($db->inTransaction()) $db->rollBack();
+        http_response_code(422);
+        echo json_encode(array('error' => $ex->getMessage()));
     } catch (Throwable $ex) {
         if ($db->inTransaction()) $db->rollBack();
         error_log('Service save failed: ' . $ex->getMessage());

@@ -222,8 +222,7 @@
             $statement->execute();
             $consultFirm = $statement->fetchAll();
 
-            $firmBankAbbrRows = $db->query("SELECT firm_ids, bank_abbr FROM consulting_abbrevation WHERE firm_ids IS NOT NULL AND TRIM(firm_ids) <> '' AND bank_abbr IS NOT NULL AND TRIM(bank_abbr) <> '' ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
-            $firmBankOptionsByFirm = consultingFirmBankOptions($consultFirm, $firmBankAbbrRows);
+            $firmBankOptionsByFirm = loadConsultingFirmBankOptionsMap($db);
 
             $allConsultant = "SELECT * FROM consultant";
             $statement = $db->prepare($allConsultant);

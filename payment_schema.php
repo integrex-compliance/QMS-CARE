@@ -10,7 +10,197 @@ function paymentTableColumns(PDO $db, $table) {
     return $db->query('SHOW COLUMNS FROM `' . $table . '`')->fetchAll(PDO::FETCH_COLUMN);
 }
 
-function consultingFirmBankOptions(array $firms, array $abbrRows) {
+function ensureConsultingFirmBanksSchema(PDO $db) {
+    if ($db->inTransaction()) throw new LogicException('Schema must be checked before starting a transaction.');
+    if ($db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+        $db->exec("CREATE TABLE IF NOT EXISTS consulting_firm_banks (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            consulting_firm_id INTEGER NOT NULL,
+            bank_name TEXT NOT NULL DEFAULT '',
+            bank_account_no TEXT NOT NULL DEFAULT '',
+            bank_address TEXT NOT NULL DEFAULT '',
+            ifsc_code TEXT NOT NULL DEFAULT '',
+            micr_no TEXT NOT NULL DEFAULT '',
+            bank_abbr TEXT NOT NULL DEFAULT '',
+            is_primary INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )");
+        return;
+    }
+    $db->exec("CREATE TABLE IF NOT EXISTS `consulting_firm_banks` (
+        `id` INT NOT NULL AUTO_INCREMENT,
+        `consulting_firm_id` INT NOT NULL,
+        `bank_name` VARCHAR(100) NOT NULL DEFAULT '',
+        `bank_account_no` VARCHAR(50) NOT NULL DEFAULT '',
+        `bank_address` VARCHAR(255) NOT NULL DEFAULT '',
+        `ifsc_code` VARCHAR(30) NOT NULL DEFAULT '',
+        `micr_no` VARCHAR(30) NOT NULL DEFAULT '',
+        `bank_abbr` VARCHAR(50) NOT NULL DEFAULT '',
+        `is_primary` TINYINT(1) NOT NULL DEFAULT 0,
+        `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (`id`),
+        INDEX `idx_consulting_firm_banks_firm` (`consulting_firm_id`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+}
+
+function loadConsultingFirmBanks(PDO $db) {
+    try {
+        return $db->query('SELECT * FROM consulting_firm_banks ORDER BY is_primary DESC, id ASC')->fetchAll(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) {
+        return [];
+    }
+}
+
+function validateConsultingFirmBanks(array $rows) {
+    $cleaned = [];
+    $seenAccounts = [];
+    $seenAbbrs = [];
+    foreach ($rows as $index => $row) {
+        $bankName = trim((string)($row['bank_name'] ?? ''));
+        $accNo = trim((string)($row['bank_account_no'] ?? ''));
+        $bankAddress = trim((string)($row['bank_address'] ?? ''));
+        $ifsc = strtoupper(trim((string)($row['ifsc_code'] ?? '')));
+        $micr = trim((string)($row['micr_no'] ?? ''));
+        $abbr = trim((string)($row['bank_abbr'] ?? ''));
+
+        if ($bankName === '' && $accNo === '' && $bankAddress === '' && $ifsc === '' && $micr === '' && $abbr === '') {
+            continue;
+        }
+        $rowNum = $index + 1;
+        if ($bankName === '') {
+            throw new InvalidArgumentException("Bank Account #{$rowNum}: Bank Name is required.");
+        }
+        if ($accNo === '') {
+            throw new InvalidArgumentException("Bank Account #{$rowNum}: Account No. is required.");
+        }
+        if (!preg_match('/^[A-Za-z0-9\-\/\s]{4,35}$/', $accNo) || preg_match_all('/[0-9]/', $accNo) < 4) {
+            throw new InvalidArgumentException("Bank Account #{$rowNum}: Enter a valid Account No. (at least 4 digits).");
+        }
+        if ($ifsc !== '' && !preg_match('/^[A-Z0-9]{4,20}$/', $ifsc)) {
+            throw new InvalidArgumentException("Bank Account #{$rowNum}: IFSC Code must be alphanumeric.");
+        }
+        $accKey = strtolower(preg_replace('/\s+/', '', $accNo));
+        if (isset($seenAccounts[$accKey])) {
+            throw new InvalidArgumentException("Duplicate Account No. ({$accNo}) in the same consulting firm.");
+        }
+        $seenAccounts[$accKey] = true;
+
+        if ($abbr !== '') {
+            $abbrKey = strtolower($abbr);
+            if (isset($seenAbbrs[$abbrKey])) {
+                throw new InvalidArgumentException("Duplicate Bank Abbreviation ({$abbr}) in the same consulting firm.");
+            }
+            $seenAbbrs[$abbrKey] = true;
+        }
+
+        $cleaned[] = [
+            'bank_name' => $bankName,
+            'bank_account_no' => $accNo,
+            'bank_address' => $bankAddress,
+            'ifsc_code' => $ifsc,
+            'micr_no' => $micr,
+            'bank_abbr' => $abbr,
+        ];
+    }
+    return $cleaned;
+}
+
+function saveConsultingFirmBanks(PDO $db, $firmId, array $banks) {
+    $firmId = (int)$firmId;
+    if ($firmId <= 0) return;
+    $db->prepare('DELETE FROM consulting_firm_banks WHERE consulting_firm_id = ?')->execute([$firmId]);
+    $insert = $db->prepare('INSERT INTO consulting_firm_banks (consulting_firm_id, bank_name, bank_account_no, bank_address, ifsc_code, micr_no, bank_abbr, is_primary) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+    foreach ($banks as $i => $bank) {
+        $insert->execute([
+            $firmId,
+            $bank['bank_name'],
+            $bank['bank_account_no'],
+            $bank['bank_address'],
+            $bank['ifsc_code'],
+            $bank['micr_no'],
+            $bank['bank_abbr'],
+            $i === 0 ? 1 : 0,
+        ]);
+    }
+    $primary = $banks[0] ?? ['bank_name' => '', 'bank_account_no' => '', 'bank_address' => '', 'ifsc_code' => '', 'micr_no' => ''];
+    $db->prepare('UPDATE consulting_firm SET bank_name = ?, bank_account_no = ?, bank_address = ?, ifsc_code = ?, micr_no = ? WHERE consulting_firm_id = ?')
+        ->execute([$primary['bank_name'], $primary['bank_account_no'], $primary['bank_address'], $primary['ifsc_code'], $primary['micr_no'], $firmId]);
+}
+
+function collectPostedConsultingFirmBanks(array $post, $isEdit = false) {
+    $kName = $isEdit ? 'editFirmBankName' : 'firmBankName';
+    $kAcc = $isEdit ? 'editFirmBankAccountNo' : 'firmBankAccountNo';
+    $kAbbr = $isEdit ? 'editFirmBankAbbr' : 'firmBankAbbr';
+    $kIfsc = $isEdit ? 'editFirmBankIfsc' : 'firmBankIfsc';
+    $kMicr = $isEdit ? 'editFirmBankMicr' : 'firmBankMicr';
+    $kAddr = $isEdit ? 'editFirmBankAddress' : 'firmBankAddress';
+
+    if (isset($post[$kName]) || isset($post[$kAcc]) || isset($post[$kAbbr])) {
+        $names = (array)($post[$kName] ?? []);
+        $accs = (array)($post[$kAcc] ?? []);
+        $abbrs = (array)($post[$kAbbr] ?? []);
+        $ifscs = (array)($post[$kIfsc] ?? []);
+        $micrs = (array)($post[$kMicr] ?? []);
+        $addrs = (array)($post[$kAddr] ?? []);
+        $max = max(count($names), count($accs), count($abbrs), count($ifscs), count($micrs), count($addrs));
+        $rows = [];
+        for ($i = 0; $i < $max; $i++) {
+            $rows[] = [
+                'bank_name' => $names[$i] ?? '',
+                'bank_account_no' => $accs[$i] ?? '',
+                'bank_abbr' => $abbrs[$i] ?? '',
+                'ifsc_code' => $ifscs[$i] ?? '',
+                'micr_no' => $micrs[$i] ?? '',
+                'bank_address' => $addrs[$i] ?? '',
+            ];
+        }
+        return $rows;
+    }
+
+    $legacyName = trim((string)($post[$isEdit ? 'editbankName' : 'bankName'] ?? ''));
+    $legacyAcc = trim((string)($post[$isEdit ? 'editbankAcNo' : 'bankAcNo'] ?? ''));
+    $legacyAddr = trim((string)($post[$isEdit ? 'editbankAddress' : 'bankAddress'] ?? ''));
+    $legacyIfsc = trim((string)($post[$isEdit ? 'editifscCode' : 'ifscCode'] ?? ''));
+    $legacyMicr = trim((string)($post[$isEdit ? 'editmicrNo' : 'micrNo'] ?? ''));
+    if ($legacyName === '' && $legacyAcc === '' && $legacyAddr === '' && $legacyIfsc === '' && $legacyMicr === '') {
+        return [];
+    }
+    return [[
+        'bank_name' => $legacyName,
+        'bank_account_no' => $legacyAcc,
+        'bank_address' => $legacyAddr,
+        'ifsc_code' => $legacyIfsc,
+        'micr_no' => $legacyMicr,
+        'bank_abbr' => '',
+    ]];
+}
+
+function syncConsultingFirmAbbrs(PDO $db, $firmId, array $banks, array $legacyAbbrs = []) {
+    $firmId = (int)$firmId;
+    if ($firmId <= 0) return;
+    $abbrs = [];
+    foreach ($banks as $bank) {
+        $abbr = trim((string)($bank['bank_abbr'] ?? ''));
+        if ($abbr !== '' && !in_array($abbr, $abbrs, true)) {
+            $abbrs[] = $abbr;
+        }
+    }
+    if (!$abbrs) {
+        foreach ($legacyAbbrs as $abbr) {
+            $abbr = trim((string)$abbr);
+            if ($abbr !== '' && !in_array($abbr, $abbrs, true)) {
+                $abbrs[] = $abbr;
+            }
+        }
+    }
+    $db->prepare('DELETE FROM consulting_abbrevation WHERE firm_ids = ?')->execute([$firmId]);
+    $insert = $db->prepare('INSERT INTO consulting_abbrevation (firm_ids, bank_abbr) VALUES (?, ?)');
+    foreach ($abbrs as $abbr) {
+        $insert->execute([$firmId, $abbr]);
+    }
+}
+
+function consultingFirmBankOptions(array $firms, array $abbrRows, array $firmBankRows = []) {
     $abbrsByFirmId = [];
     foreach ($abbrRows as $row) {
         $abbr = trim((string)($row['bank_abbr'] ?? ''));
@@ -22,33 +212,98 @@ function consultingFirmBankOptions(array $firms, array $abbrRows) {
             }
         }
     }
+    $banksByFirmId = [];
+    foreach ($firmBankRows as $row) {
+        $fid = trim((string)($row['consulting_firm_id'] ?? ''));
+        if ($fid !== '') {
+            $banksByFirmId[$fid][] = $row;
+        }
+    }
     $byFirmName = [];
     foreach ($firms as $firm) {
         $firmName = trim((string)($firm['firm_name'] ?? ''));
         $firmId = (string)($firm['consulting_firm_id'] ?? '');
         if ($firmName === '' || $firmId === '') continue;
-        $bankName = trim((string)($firm['bank_name'] ?? ''));
-        $bankAcc = trim((string)($firm['bank_account_no'] ?? ''));
-        $abbrs = array_values(array_unique($abbrsByFirmId[$firmId] ?? []));
         $options = [];
-        if ($abbrs) {
-            $extraParts = [];
-            if ($bankName !== '') $extraParts[] = $bankName;
-            if ($bankAcc !== '') $extraParts[] = $bankAcc;
-            $singleExtra = count($abbrs) === 1 ? implode(' - ', $extraParts) : '';
-            foreach ($abbrs as $abbr) {
-                $options[] = [
-                    'value' => $abbr,
-                    'label' => $singleExtra !== '' ? $abbr . ' (' . $singleExtra . ')' : $abbr,
-                ];
+        $seenValues = [];
+        $firmBanks = $banksByFirmId[$firmId] ?? [];
+        $abbrs = array_values(array_unique($abbrsByFirmId[$firmId] ?? []));
+
+        if ($firmBanks) {
+            foreach ($firmBanks as $idx => $fb) {
+                $bankName = trim((string)($fb['bank_name'] ?? ''));
+                $bankAcc = trim((string)($fb['bank_account_no'] ?? ''));
+                $abbr = trim((string)($fb['bank_abbr'] ?? ''));
+                if ($abbr === '' && $idx === 0 && count($firmBanks) === 1 && count($abbrs) === 1) {
+                    $abbr = $abbrs[0];
+                }
+                if ($bankName === '' && $bankAcc === '' && $abbr === '') continue;
+                $val = $abbr !== ''
+                    ? $abbr
+                    : (($bankName !== '' && $bankAcc !== '') ? $bankName . ' - ' . $bankAcc : ($bankAcc !== '' ? $bankAcc : $bankName));
+                $detailParts = [];
+                if ($bankName !== '') $detailParts[] = $bankName;
+                if ($bankAcc !== '') $detailParts[] = $bankAcc;
+                $detail = implode(' - ', $detailParts);
+                $lbl = ($abbr !== '' && $detail !== '') ? $abbr . ' (' . $detail . ')' : ($abbr !== '' ? $abbr : $detail);
+                if (!isset($seenValues[$val])) {
+                    $options[] = ['value' => $val, 'label' => $lbl];
+                    $seenValues[$val] = true;
+                }
             }
-        } elseif ($bankName !== '' || $bankAcc !== '') {
-            $fallbackVal = ($bankName !== '' && $bankAcc !== '') ? $bankName . ' - ' . $bankAcc : ($bankAcc !== '' ? $bankAcc : $bankName);
-            $options[] = ['value' => $fallbackVal, 'label' => $fallbackVal];
+            foreach ($abbrs as $abbr) {
+                if (!isset($seenValues[$abbr])) {
+                    $options[] = ['value' => $abbr, 'label' => $abbr];
+                    $seenValues[$abbr] = true;
+                }
+            }
+        } else {
+            $bankName = trim((string)($firm['bank_name'] ?? ''));
+            $bankAcc = trim((string)($firm['bank_account_no'] ?? ''));
+            if ($abbrs) {
+                $extraParts = [];
+                if ($bankName !== '') $extraParts[] = $bankName;
+                if ($bankAcc !== '') $extraParts[] = $bankAcc;
+                $singleExtra = count($abbrs) === 1 ? implode(' - ', $extraParts) : '';
+                foreach ($abbrs as $abbr) {
+                    $options[] = [
+                        'value' => $abbr,
+                        'label' => $singleExtra !== '' ? $abbr . ' (' . $singleExtra . ')' : $abbr,
+                    ];
+                }
+            } elseif ($bankName !== '' || $bankAcc !== '') {
+                $fallbackVal = ($bankName !== '' && $bankAcc !== '') ? $bankName . ' - ' . $bankAcc : ($bankAcc !== '' ? $bankAcc : $bankName);
+                $options[] = ['value' => $fallbackVal, 'label' => $fallbackVal];
+            }
         }
         $byFirmName[$firmName] = $options;
     }
     return $byFirmName;
+}
+
+function isValidConsultingBankForFirm(array $bankOptionsByFirm, $firmName, $bankValue) {
+    $bankValue = trim((string)$bankValue);
+    if ($bankValue === '') return true;
+    $options = resolveFirmBankOptions($bankOptionsByFirm, $firmName);
+    if (!$options) return true;
+    foreach ($options as $opt) {
+        if ((string)($opt['value'] ?? '') === $bankValue) return true;
+    }
+    return false;
+}
+
+function loadConsultingFirmBankOptionsMap(PDO $db) {
+    try {
+        $firms = $db->query('SELECT * FROM consulting_firm')->fetchAll(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) {
+        return [];
+    }
+    $abbrRows = [];
+    try {
+        $abbrRows = $db->query("SELECT firm_ids, bank_abbr FROM consulting_abbrevation WHERE firm_ids IS NOT NULL AND TRIM(firm_ids) <> '' AND bank_abbr IS NOT NULL AND TRIM(bank_abbr) <> '' ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) {}
+    $bankRows = loadConsultingFirmBanks($db);
+    return consultingFirmBankOptions($firms, $abbrRows, $bankRows);
 }
 
 function resolveFirmBankOptions(array $bankOptionsByFirm, $firmName) {
@@ -131,6 +386,7 @@ function ensurePaymentSchema(PDO $db) {
             }
         }
     }
+    ensureConsultingFirmBanksSchema($db);
 }
 
 function paymentHasServiceFlow(PDO $db) {
