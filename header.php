@@ -320,6 +320,12 @@ if (!Utitlity::checkIfLoggedIn()) {
     if (!(Utitlity::checkForUserAdmin() || Utitlity::checkForUserFinance() || Utitlity::checkForOfficeStaff() || Utitlity::checkForMainAdmin() || Utitlity::checkForUserMarketing() || Utitlity::checkForOfficeBDM())) {
         header("Location: invalidAccess.php?errorCode=102");
     }
+} else if (isset($pageIdentifier) && $pageIdentifier == "Bad Debts") {
+    $addBadDebtsClass = "active";
+    if (Utitlity::checkForConsultant()) {
+        header("Location: invalidAccess.php?errorCode=102");
+        exit();
+    }
 } else if (isset($pageIdentifier) && $pageIdentifier == "Marketing Setup") {
     $addMarketingSetupClass = "active";
     if (!(Utitlity::checkForUserAdmin() || Utitlity::checkForMainAdmin())) {
@@ -467,6 +473,9 @@ function getFlatDate($inputStr) {
         }
         if (Utitlity::checkForMainAdmin() || Utitlity::checkForOfficeStaff() || Utitlity::checkForUserAdmin() || Utitlity::checkForUserMarketing() || Utitlity::checkForOfficeBDM() || Utitlity::checkForUserFinance()) {
             $financeMenuItems[] = ['label' => 'Payment Loss', 'url' => 'paymentLoss.php', 'icon' => 'fa-ban', 'active' => !empty($payloss)];
+        }
+        if (!Utitlity::checkForConsultant()) {
+            $financeMenuItems[] = ['label' => 'Bad Debts', 'url' => 'badDebts.php', 'icon' => 'fa-ban', 'active' => !empty($addBadDebtsClass)];
         }
         if (Utitlity::checkForMainAdmin() || Utitlity::checkForOfficeStaff() || Utitlity::checkForUserAdmin() || Utitlity::checkForOfficeBDM() || Utitlity::checkForUserFinance()) {
             $financeMenuItems[] = ['label' => 'TDS', 'url' => 'tdsDetails.php', 'icon' => 'fa-percent', 'active' => !empty($tdspay)];
@@ -651,6 +660,9 @@ function getFlatDate($inputStr) {
             <?php } if (Utitlity::checkForUserFinance() || Utitlity::checkForUserAdmin() || Utitlity::checkForOfficeStaff() || Utitlity::checkForMainAdmin() || Utitlity::checkForUserMarketing() || Utitlity::checkForOfficeBDM()) { ?>
                 <li><a href="duePayment.php" class="animate <?php echo ($pageIdentifier ?? '') === 'Due Payment' ? 'active' : ''; ?>">DUE PAYMENT</a></li>
                 <li><a href="excessPayment.php" class="animate <?php echo ($pageIdentifier ?? '') === 'Exceed Payment' ? 'active' : ''; ?>">EXCEED PAYMENT</a></li>
+                <?php if (!Utitlity::checkForConsultant()) { ?>
+                <li><a href="badDebts.php" class="animate <?php echo !empty($addBadDebtsClass) ? 'active' : ''; ?>">BAD DEBTS</a></li>
+                <?php } ?>
             <?php } if (Utitlity::checkForMainAdmin()) { ?>
                 <li><a href="paymentReceived.php" class="animate <?php echo isset($addPayRcv) ? $addPayRcv : '' ?>">PAYMENT RECEIVED</a></li>
             <?php } if (Utitlity::checkForMainAdmin() || Utitlity::checkForUserAdmin()) { ?>

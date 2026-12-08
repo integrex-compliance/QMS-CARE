@@ -5,6 +5,9 @@
     require_once __DIR__ . '/payment_schema.php';
     require_once __DIR__ . '/legacy_invoice_reconciliation.php';
     require_once __DIR__ . '/service_payment_mapping.php';
+    require_once __DIR__ . '/include/bad_debts_helper.php';
+    $canAccessBadDebts = aitf_can_mark_bad_debts();
+    $canManageBadDebts = aitf_can_manage_bad_debts();
     try {
         ensurePaymentSchema($db);
     } catch (Throwable $ex) {
@@ -60,7 +63,9 @@
     <script src="js/customer-service-theme.js?v=<?php echo filemtime(__DIR__ . '/js/customer-service-theme.js'); ?>" defer></script>
     <script src="js/customer-service-flow.js?v=<?php echo filemtime(__DIR__ . '/js/customer-service-flow.js'); ?>" defer></script>
     <link rel="stylesheet" href="css/client-ledger.css?v=<?php echo filemtime(__DIR__ . '/css/client-ledger.css'); ?>">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="js/payment-input-guard.js?v=<?php echo filemtime(__DIR__ . '/js/payment-input-guard.js'); ?>" defer></script>
+    <script src="js/payment-bad-debt.js?v=<?php echo filemtime(__DIR__ . '/js/payment-bad-debt.js'); ?>" defer></script>
     <style>
         #wrapper input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
         #wrapper input[type="number"]::-webkit-inner-spin-button,
@@ -169,7 +174,6 @@
                             $hasAgreement = true;
                             $consultTotalDecided += $decision / 100;
                         }
-                        if (substr((string)($conItem['consulting_deposit_date'] ?? ''), 0, 10) > $paymentToday) continue;
                         $cRcv = $payment['cash'] / 100;
                         $cTds = $payment['tds'] / 100;
                         $cShort = $payment['short'] / 100;
@@ -739,7 +743,6 @@
                             $hasAgreement = true;
                             $consultTotalDecided += $decision / 100;
                         }
-                        if (substr((string)($conItem['consulting_deposit_date'] ?? ''), 0, 10) > $paymentToday) continue;
                         $cRcv = $payment['cash'] / 100;
                         $cTds = $payment['tds'] / 100;
                         $cShort = $payment['short'] / 100;
@@ -771,7 +774,6 @@
                 $invoiceDue = [];
                 foreach ($currentServiceInvoices as $inv) $invoiceDue[$inv['invoice_id']] = (int)round($inv['total_amount'] * 100);
                 foreach ($consultingList as $receipt) {
-                    if (substr((string)($receipt['consulting_deposit_date'] ?? ''), 0, 10) > $paymentToday) continue;
                     $cleared = legacyInvoicePayment($receipt)['cleared'];
                     if (!$cleared) continue;
                     $id = $receipt['invoice_id'] ?? 0;
@@ -1287,9 +1289,15 @@
                                                         <button type="button" class="btn btn-xs btn-add-adj" data-service-id="<?php echo $serviceId; ?>" title="Add Short Settle / Adjustment" style="font-size: 10px; font-weight: 700; color: #64748b; border: 1px solid #cbd5e1; background: #ffffff; border-radius: 4px; padding: 1px 6px;">
                                                             (-+)
                                                         </button>
-                                                        <button type="button" class="btn btn-xs btn-add-loss" data-service-id="<?php echo $serviceId; ?>" title="Record Bad Debt / Loss" style="font-size: 10px; font-weight: 700; color: #dc2626; border: 1px solid #fca5a5; background: #ffffff; border-radius: 4px; padding: 1px 6px;">
-                                                            <i class="fa fa-ban"></i> Loss
+                                                        <?php if ($canAccessBadDebts && !Utitlity::checkForUserConsultant()) {
+                                                            $bdModalSvcTitle = $serviceIndex . '. ' . (($currentServiceFlowName !== '' && strcasecmp($currentServiceFlowName, (string)($service1['service_type'] ?? '')) !== 0)
+                                                                ? ($currentServiceFlowName . ' · ' . ($service1['service_type'] ?? ''))
+                                                                : (($service1['service_type'] ?? '') !== '' ? $service1['service_type'] : 'SVC'));
+                                                        ?>
+                                                        <button type="button" class="btn btn-xs openBadDebtModalBtn" data-service-id="<?php echo (int)$serviceId; ?>" data-customer-id="<?php echo (int)($_GET['customerid'] ?? 0); ?>" data-service-label="<?php echo htmlspecialchars($bdModalSvcTitle, ENT_QUOTES, 'UTF-8'); ?>" title="Mark as Bad Debts" style="font-size: 10px; font-weight: 700; color: #dc2626; border: 1px solid #fca5a5; background: #ffffff; border-radius: 4px; padding: 1px 6px;">
+                                                            <i class="fa fa-ban"></i> Bad Debts
                                                         </button>
+                                                        <?php } ?>
                                                         <button type="button" class="btn btn-xs btn-add-payment-row" data-service-id="<?php echo $serviceId; ?>" title="Add Payment Row" style="background: #0f172a; color: #ffffff; border: none; border-radius: 4px; width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; font-size: 10px;">
                                                             <i class="fa fa-plus"></i>
                                                         </button>
@@ -1376,9 +1384,9 @@
                                                                             </div>
                                                                         </td>
                                                                         <td style="padding: 2px 4px; border: none; text-align: center; vertical-align: middle;">
-                                                                            <?php if (Utitlity::checkForUserAdmin() || Utitlity::checkForUserMarketing() || Utitlity::checkForMainAdmin()) { ?>
+                                                                            <?php if (($isLossRow && $canManageBadDebts) || (!$isLossRow && (Utitlity::checkForUserAdmin() || Utitlity::checkForUserMarketing() || Utitlity::checkForMainAdmin()))) { ?>
                                                                                 <input type="checkbox" class="consultingDelete" data-row-id="<?php echo $serviceId; ?>" value="<?php if (isset($consult['consulting_id'])) echo $consult['consulting_id']; ?>" style="display:none;"/>
-                                                                                <a href="javascript:void(0)" class="consultingDeleteIcon" data-row-id="<?php echo $serviceId; ?>" data-id="<?php if (isset($consult['consulting_id'])) echo $consult['consulting_id']; ?>" title="Delete Row" style="color: #ef4444; font-size: 11px;"><i class="fa fa-trash-o" aria-hidden="true"></i></a>
+                                                                                <a href="javascript:void(0)" class="consultingDeleteIcon" data-row-id="<?php echo $serviceId; ?>" data-id="<?php if (isset($consult['consulting_id'])) echo $consult['consulting_id']; ?>" title="<?php echo $isLossRow ? 'Revert Bad Debt back to payment' : 'Delete Row'; ?>" style="color: <?php echo $isLossRow ? '#d97706' : '#ef4444'; ?>; font-size: 11px;"><i class="fa <?php echo $isLossRow ? 'fa-undo' : 'fa-trash-o'; ?>" aria-hidden="true"></i></a>
                                                                             <?php } ?>
                                                                         </td>
                                                                         <input type="hidden" data-row-id="<?php echo $serviceId; ?>" class="consultingContractDetails" name="consultingContractDetails" value="<?php echo htmlspecialchars($cLabel ?: 'Payment'); ?>" />
@@ -1693,6 +1701,81 @@
             ?>
             <p class="service-flow-empty"<?php echo $milestoneGroups ? ' style="display:none"' : ''; ?>>Select a service to create its section and individual dates.</p>
         <?php } ?>
+    </div>
+</div>
+
+<!-- Bad Debt / Loss Payment Modal -->
+<style>
+    #badDebtModal .modal-header {
+        background: linear-gradient(135deg, #7f1d1d, #991b1b) !important;
+        color: #ffffff !important;
+        padding: 12px 18px !important;
+    }
+    #badDebtModal .modal-title {
+        font-weight: 700 !important;
+        font-size: 15px !important;
+        margin: 0 !important;
+        display: flex !important;
+        align-items: center !important;
+        gap: 8px !important;
+        color: #ffffff !important;
+    }
+</style>
+<div class="modal fade" id="badDebtModal" tabindex="-1" role="dialog" aria-labelledby="badDebtModalLabel" aria-hidden="true">
+    <div class="modal-dialog" style="max-width: 480px; margin-top: 80px;">
+        <div class="modal-content" style="border-radius: 8px; overflow: hidden; box-shadow: 0 10px 25px rgba(0,0,0,0.25); border: none;">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal" aria-hidden="true" style="color: #ffffff; opacity: 0.9; font-size: 22px;">&times;</button>
+                <h4 class="modal-title" id="badDebtModalLabel">
+                    <i class="fa fa-ban" style="color: #fca5a5;"></i> Loss Payment / Mark as Bad Debt
+                </h4>
+            </div>
+            <div class="modal-body" style="padding: 20px; background-color: #f8fafc;">
+                <form id="badDebtForm">
+                    <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px 14px; margin-bottom: 16px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                            <span style="font-size: 12px; font-weight: 700; color: #475569;">Service:</span>
+                            <span id="badDebtModalServiceLabel" style="font-size: 12px; font-weight: 800; color: #0f172a;">-</span>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                            <span style="font-size: 12px; font-weight: 700; color: #475569;">Invoices:</span>
+                            <span id="badDebtModalInvoicesList" style="font-size: 12px; font-weight: 600; color: #2563eb; text-align: right;">-</span>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px dashed #cbd5e1; padding-top: 6px; margin-top: 6px;">
+                            <span style="font-size: 12.5px; font-weight: 700; color: #991b1b;">Total Due Amount:</span>
+                            <span id="badDebtModalDueDisplay" style="font-size: 15px; font-weight: 800; color: #dc2626;">₹0.00</span>
+                        </div>
+                    </div>
+
+                    <input type="hidden" id="badDebtInvoiceId" value="" />
+                    <input type="hidden" id="badDebtInvoiceNo" value="" />
+
+                    <div class="form-group" style="margin-bottom: 14px;">
+                        <label style="font-size: 12px; font-weight: 700; color: #334155; margin-bottom: 4px;">
+                            Loss / Bad Debt Amount <span style="color: #ef4444;">*</span>
+                        </label>
+                        <div class="input-group">
+                            <span class="input-group-addon" style="background-color: #fee2e2; border-color: #fca5a5; color: #991b1b; font-weight: 700;">₹</span>
+                            <input type="number" step="any" min="0.01" class="form-control" id="modalBadDebtAmount" name="modalBadDebtAmount" placeholder="Enter bad debt amount" required style="font-size: 15px; font-weight: 700; color: #991b1b; border-color: #cbd5e1; margin-bottom: 0;" />
+                        </div>
+                        <small style="color: #64748b; font-size: 11px;">Automatically fetched from remaining due balance. You can edit this amount.</small>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: 8px;">
+                        <label style="font-size: 12px; font-weight: 700; color: #334155; margin-bottom: 4px;">
+                            Enter Note for Bad Debts <span style="color: #ef4444;">*</span>
+                        </label>
+                        <textarea class="form-control" id="modalBadDebtNote" rows="3" placeholder="Enter note / reason for marking as bad debts (e.g. Client refusal, company closed, dispute)..." required style="font-size: 12.5px; resize: vertical; border-color: #cbd5e1;"></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer" style="background-color: #f1f5f9; padding: 10px 18px; border-top: 1px solid #e2e8f0; display: flex; justify-content: flex-end; gap: 8px;">
+                <button type="button" class="btn btn-default" data-dismiss="modal" style="font-size: 12px; font-weight: 600;">Cancel</button>
+                <button type="button" class="btn" id="btnSaveBadDebt" style="background: linear-gradient(135deg, #dc2626, #b91c1c); color: #ffffff; border: none; font-size: 12.5px; font-weight: 700; padding: 6px 16px; border-radius: 4px; box-shadow: 0 1px 3px rgba(220, 38, 38, 0.25);">
+                    <i class="fa fa-check-circle" style="margin-right: 4px;"></i> Mark as Bad Debt
+                </button>
+            </div>
+        </div>
     </div>
 </div>
 

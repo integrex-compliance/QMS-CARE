@@ -2,6 +2,7 @@
 // C:\xampp\htdocs\public_html\api\v1\attendance\today-status.php
 require_once __DIR__ . '/../helpers/cors.php';
 require_once __DIR__ . '/../helpers/auth_middleware.php';
+require_once __DIR__ . '/../helpers/intermediate_reporting.php';
 
 date_default_timezone_set('Asia/Kolkata');
 
@@ -64,6 +65,9 @@ if ($record) {
     if ($outAddr === '') $outAddr = null;
 }
 
+$reportsByDate = fetchIntermediateReportsByDate($db, $targetUserId, $systemCode, $todayDate, $todayDate);
+$intermediateReports = $reportsByDate[$todayDate] ?? [];
+
 jsonResponse(true, "Today's status fetched", [
     'date' => $todayDate,
     'has_punched_in' => $hasPunchedIn,
@@ -83,5 +87,7 @@ jsonResponse(true, "Today's status fetched", [
     'out_latitude' => isset($record['out_latitude']) && $record['out_latitude'] !== null ? (float)$record['out_latitude'] : null,
     'out_longitude' => isset($record['out_longitude']) && $record['out_longitude'] !== null ? (float)$record['out_longitude'] : null,
     'punch_out_selfie_url' => $record['punch_out_selfie_url'] ?? null,
-    'face_match_score' => isset($record['face_match_score']) && $record['face_match_score'] !== null ? (float)$record['face_match_score'] : null
+    'face_match_score' => isset($record['face_match_score']) && $record['face_match_score'] !== null ? (float)$record['face_match_score'] : null,
+    'intermediate_reports' => $intermediateReports,
+    'intermediate_reports_count' => count($intermediateReports),
 ], 200);

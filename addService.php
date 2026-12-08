@@ -10,6 +10,10 @@ try {
     ensurePaymentSchema($db);
     ensureServiceStageConfig($db);
     $paymentHasFlow = paymentHasServiceFlow($db);
+    if (is_file(__DIR__ . '/include/bad_debts_helper.php')) {
+        require_once __DIR__ . '/include/bad_debts_helper.php';
+        aitf_bad_debts_schema($db);
+    }
 } catch (Throwable $ex) {
     error_log('Payment schema upgrade failed: ' . $ex->getMessage());
     http_response_code(500);
@@ -295,6 +299,9 @@ if (isset($_GET['serviceId']) && !empty($_GET['serviceId'])) {
                         $statement->bindParam(':serviceId', $_GET['serviceId']);
                         $statement->bindParam(':consultingId', $consultingrowid[$i]);
                         $statement->execute();
+                        if (function_exists('aitf_sync_bad_debt_on_consulting_delete')) {
+                            aitf_sync_bad_debt_on_consulting_delete($db, (int)$consultingrowid[$i], $_SESSION['username'] ?? 'staff');
+                        }
                     } else {
                         if (count($consultingDepositDate) < ($i + 1) || $consultingDepositDate[$i] == "")
                             $date = NULL;

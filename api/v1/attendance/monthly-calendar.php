@@ -2,6 +2,7 @@
 // C:\xampp\htdocs\public_html\api\v1\attendance\monthly-calendar.php
 require_once __DIR__ . '/../helpers/cors.php';
 require_once __DIR__ . '/../helpers/auth_middleware.php';
+require_once __DIR__ . '/../helpers/intermediate_reporting.php';
 require_once dirname(__DIR__, 3) . '/include/hrms.php';
 
 date_default_timezone_set('Asia/Kolkata');
@@ -44,6 +45,8 @@ $stmt->execute([
 ]);
 $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
+$intermediateReportsByDate = fetchIntermediateReportsByDate($db, $targetUserId, $systemCode, $startDate, $endDate);
+
 $records = [];
 $summary = [
     'present_days' => 0,
@@ -81,6 +84,7 @@ foreach ($rows as $r) {
     }
     if ($outAddr === '') $outAddr = null;
 
+    $dayReports = $intermediateReportsByDate[$dateKey] ?? [];
     $records[$dateKey] = [
         'status' => $st,
         'label' => ucfirst($st),
@@ -98,6 +102,8 @@ foreach ($rows as $r) {
         'clock_out_location' => $outAddr,
         'out_latitude' => $r['out_latitude'] !== null ? (float)$r['out_latitude'] : null,
         'out_longitude' => $r['out_longitude'] !== null ? (float)$r['out_longitude'] : null,
+        'intermediate_reports' => $dayReports,
+        'intermediate_reports_count' => count($dayReports),
     ];
 }
 

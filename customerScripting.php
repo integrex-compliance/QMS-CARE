@@ -1096,11 +1096,13 @@ if (data[0]['tax_type'] === "CGST_SGST") {
                                     select.dataset.saved = String(record.invoice_id || 0);
                                     if (select.value === select.dataset.saved) delete select.dataset.changed;
                                 }
-                                $(this).closest('tr').find('.consultingDeleteIcon').attr('data-id', savedId);
+                                var $delLink = $(this).closest('tr').find('.consultingDeleteIcon, .consultingRowDelete');
+                                $delLink.removeClass('consultingRowDelete').addClass('consultingDeleteIcon').attr('data-id', savedId).attr('data-row-id', rowId);
                             }
                         });
                     }
 
+                    recalcServicePayment(rowId);
                     updateServiceKpiMetrics(rowId);
 
                     if (typeof callback === 'function') {
@@ -1179,8 +1181,6 @@ if (data[0]['tax_type'] === "CGST_SGST") {
                     hasAgreement = true;
                     decidedCents += Math.round(Number($decided.val()) * 100);
                 }
-                var dateParts = ($tr.find('[name="consultingDepositDate"]').val() || '').split('.');
-                if (dateParts.length === 3 && dateParts.reverse().join('-') > $card.attr('data-payment-today')) return;
 
                 if ($tr.hasClass('row-is-loss')) {
                     badTotal += (bVal > 0 ? bVal : rcv);
@@ -1276,6 +1276,7 @@ if (data[0]['tax_type'] === "CGST_SGST") {
                 updateServiceKpiMetrics(rowId);
             } else {
                 recalcServicePayment(rowId);
+                updateServiceKpiMetrics(rowId);
             }
 
             autoSaveService(rowId, 600);
@@ -1840,8 +1841,10 @@ if (data[0]['tax_type'] === "CGST_SGST") {
         // Delete single Consulting installment row (existing row)
         $(document.body).on('click', '.consultingDeleteIcon', function (e) {
             e.preventDefault();
-            var $row = $(this).closest('tr');
-            var consultId = $(this).data('id');
+            var $btn = $(this);
+            var $row = $btn.closest('tr');
+            var consultId = $btn.attr('data-id') || $btn.data('id');
+            var rowId = $btn.attr('data-row-id') || $row.find('[data-row-id]').first().attr('data-row-id');
 
             openDeleteDialog(function (confirmed) {
                 if (!confirmed) {
@@ -1851,6 +1854,10 @@ if (data[0]['tax_type'] === "CGST_SGST") {
                 // If there is no id, this is an unsaved row; just remove from UI
                 if (!consultId) {
                     $row.remove();
+                    if (rowId) {
+                        recalcServicePayment(rowId);
+                        updateServiceKpiMetrics(rowId);
+                    }
                     return;
                 }
 
@@ -1861,9 +1868,11 @@ if (data[0]['tax_type'] === "CGST_SGST") {
                     data: {id: consultId},
                     success: function (resp) {
                         if (resp && resp.success) {
-                            var rowId = $row.find('[data-row-id]').first().attr('data-row-id');
                             $row.remove();
-                            if (rowId) updateServiceKpiMetrics(rowId);
+                            if (rowId) {
+                                recalcServicePayment(rowId);
+                                updateServiceKpiMetrics(rowId);
+                            }
                             showToast("Consulting installment removed successfully.", "info", "Row Removed");
                         } else {
                             showToast(resp && resp.message ? resp.message : 'Unable to delete row.', 'error', 'Delete Failed');
@@ -1879,12 +1888,16 @@ if (data[0]['tax_type'] === "CGST_SGST") {
         // Delete unsaved consulting row (no id yet, only on UI)
         $(document.body).on('click', '.consultingRowDelete', function (e) {
             e.preventDefault();
-            var $row = $(this).closest('tr');
+            var $btn = $(this);
+            var $row = $btn.closest('tr');
+            var rowId = $btn.attr('data-row-id') || $row.find('[data-row-id]').first().attr('data-row-id');
             openDeleteDialog(function (confirmed) {
                 if (confirmed) {
-                    var rowId = $row.find('[data-row-id]').first().attr('data-row-id');
                     $row.remove();
-                    if (rowId) updateServiceKpiMetrics(rowId);
+                    if (rowId) {
+                        recalcServicePayment(rowId);
+                        updateServiceKpiMetrics(rowId);
+                    }
                     showToast("Unsaved row removed.", "info", "Removed");
                 }
             });
@@ -2394,6 +2407,16 @@ if (data[0]['tax_type'] === "CGST_SGST") {
 
         function addReceiptInvoiceChoice($row, $tbody) {
             var $choice = $tbody.find('.receipt-invoice-select').first().clone();
+            if (!$choice.length) {
+                $choice = $('<select class="receipt-invoice-select" data-saved="0" aria-label="Invoice for receipt"><option value="0">No invoice</option></select>');
+                $tbody.closest('.service-payment-system-card').find('.inv-data-row').each(function () {
+                    var invId = $(this).attr('data-invoice-id');
+                    var invCode = $.trim($(this).find('.inv-pill-code').text() || ('#' + invId));
+                    if (invId) {
+                        $choice.append($('<option></option>').val(invId).text(invCode));
+                    }
+                });
+            }
             $choice.find('optgroup').remove();
             var $options = $choice.children('option');
             $choice.removeAttr('data-changed').attr('data-saved', '0').val($options.length === 2 ? $options.last().val() : '0');
@@ -2500,6 +2523,7 @@ if (data[0]['tax_type'] === "CGST_SGST") {
             var $appended = $(newRow).appendTo($tbody);
             addReceiptInvoiceChoice($appended, $tbody);
             $appended.find('.datepicker').datepicker({ dateFormat: 'dd.mm.yy' });
+            recalcServicePayment(serviceId);
             $appended.find('.consultingPaymentReceived').focus();
         });
 
@@ -2532,57 +2556,7 @@ if (data[0]['tax_type'] === "CGST_SGST") {
             autoSaveService(serviceId, 100);
         });
 
-        // Add Loss / Bad Debt row
-        $(document).on('click', '.btn-add-loss', function (e) {
-            e.preventDefault();
-            var serviceId = $(this).data('service-id');
-            var lossAmt = prompt("Enter Bad Debt / Loss Amount (₹):");
-            if (lossAmt && !isNaN(lossAmt) && parseFloat(lossAmt) > 0) {
-                var num = parseFloat(lossAmt);
-                var $tbody = $('#consulting_tbody_' + serviceId);
-                var today = new Date();
-                var dd = String(today.getDate()).padStart(2, '0');
-                var mm = String(today.getMonth() + 1).padStart(2, '0');
-                var yyyy = today.getFullYear();
-                var dStr = dd + '.' + mm + '.' + yyyy;
-
-                var newRow = '<tr class="consulting_subsection row-is-loss" style="background: #fff1f2;">' +
-                    '<td style="padding: 2px 4px; border: none;">' +
-                        '<span class="badge" style="background:#fee2e2; border:1px solid #fca5a5; color:#991b1b; font-size:10px; font-weight:600; letter-spacing:0.02em;">LOSS / BAD DEBT</span>' +
-                        '<input type="hidden" data-row-id="' + serviceId + '" class="consultingPaymentReceived" name="consultingPaymentReceived" value="0" />' +
-                    '</td>' +
-                    '<td style="padding: 2px 4px; border: none;">' +
-                        '<span style="font-size:11px; color:#dc2626; font-weight:700;">-₹' + formatCurr(num) + '</span>' +
-                        '<input type="hidden" data-row-id="' + serviceId + '" class="consultingTdsDeducted" name="consultingTdsDeducted" value="0" />' +
-                    '</td>' +
-                    '<td style="padding: 2px 4px; border: none;">' +
-                        '<input type="text" data-row-id="' + serviceId + '" class="form-control consultingDepositDate datepicker" name="consultingDepositDate" value="' + dStr + '" style="height: 23px; font-size: 11px; text-align: center; border: 1px solid #fca5a5; border-radius: 4px; padding: 1px 4px; background: #ffffff;" />' +
-                    '</td>' +
-                    '<td style="padding: 2px 4px; border: none;">' +
-                        '<input type="text" data-row-id="' + serviceId + '" class="consultingChequeDetails form-control" name="consultingChequeDetails" value="Bad Debt / Loss" style="height: 23px; font-size: 11px; border: 1px solid #fca5a5; border-radius: 4px; padding: 1px 6px;" />' +
-                    '</td>' +
-                    '<td style="padding: 2px 4px; border: none;">' +
-                        '<div class="table-edit-control">' +
-                            buildConsultingBankSelectHtml(serviceId, '') +
-                        '</div>' +
-                    '</td>' +
-                    '<td style="padding: 2px 4px; border: none; text-align: center; vertical-align: middle;">' +
-                        '<a href="javascript:void(0)" class="consultingRowDelete" title="Delete Row" style="color: #ef4444; font-size: 11px;"><i class="fa fa-trash-o"></i></a>' +
-                    '</td>' +
-                    '<input type="hidden" data-row-id="' + serviceId + '" class="consultingContractDetails" name="consultingContractDetails" value="Loss" />' +
-                    '<input type="hidden" data-row-id="' + serviceId + '" class="consultingAmountDecided" name="consultingAmountDecided" value="0" />' +
-                    '<input type="hidden" data-row-id="' + serviceId + '" class="consultingBalance" name="consultingBalance" value="0" />' +
-                    '<input type="hidden" data-row-id="' + serviceId + '" class="consultingShortSettle" name="consultingShortSettle" value="0" />' +
-                    '<input type="hidden" data-row-id="' + serviceId + '" class="consultingBadDebt" name="consultingBadDebt" value="' + num + '" />' +
-                    '<input type="hidden" data-row-id="' + serviceId + '" class="consulting-row-id" name="consulting-row-id" value="">' +
-                '</tr>';
-                var $appended = $(newRow).appendTo($tbody);
-                addReceiptInvoiceChoice($appended, $tbody);
-                $appended.find('.datepicker').datepicker({ dateFormat: 'dd.mm.yy' });
-                recalcServicePayment(serviceId);
-                autoSaveService(serviceId, 100);
-            }
-        });
+        // Loss / Bad Debt modal is handled by js/payment-bad-debt.js (.openBadDebtModalBtn)
 
         // Add Short Settle / Adjustment row
         $(document).on('click', '.btn-add-adj', function (e) {

@@ -792,6 +792,13 @@ $attendanceDayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', '
                         <strong id="modalPunchNoteVal" style="color: #0f172a;">--</strong>
                     </div>
                 </div>
+                <div id="modalIntermediateSection" style="display: none; margin-top: 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+                        <span style="font-size: 12px; font-weight: 700; color: #0f172a;"><i class="fa fa-map-marker" style="color: #2563eb;"></i> Intermediate Reporting</span>
+                        <span id="modalIntermediateCount" style="background: #dbeafe; color: #1d4ed8; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 9999px;">0</span>
+                    </div>
+                    <div id="modalIntermediateList" style="max-height: 220px; overflow-y: auto;"></div>
+                </div>
             </div>
             <div class="modal-footer" style="padding: 12px 20px; background: #f8fafc; border-top: 1px solid #e2e8f0;">
                 <button type="button" class="btn btn-default" data-dismiss="modal" style="border-radius: 6px; font-size: 13px; font-weight: 600; padding: 6px 16px;">Close</button>
@@ -866,8 +873,35 @@ $attendanceDayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', '
                     'outAddress' => $outAddr ?: null,
                     'note' => isset($r['remarks']) ? $r['remarks'] : '',
                     'selfieUrl' => isset($r['punch_in_selfie_url']) ? $r['punch_in_selfie_url'] : '',
-                    'outSelfieUrl' => isset($r['punch_out_selfie_url']) ? $r['punch_out_selfie_url'] : ''
+                    'outSelfieUrl' => isset($r['punch_out_selfie_url']) ? $r['punch_out_selfie_url'] : '',
+                    'intermediateReports' => []
                 ];
+            }
+            try {
+                $irStmt = $db->prepare("
+                    SELECT report_date, reported_at, client_name, address, latitude, longitude
+                    FROM aitf_intermediate_reports
+                    WHERE user_id = :uid
+                    ORDER BY report_date ASC, reported_at ASC, id ASC
+                ");
+                $irStmt->execute([':uid' => $targetAttendanceUid]);
+                while ($ir = $irStmt->fetch(PDO::FETCH_ASSOC)) {
+                    $d = $ir['report_date'];
+                    if (!isset($dbAttendanceMap[$d])) continue;
+                    $irAddr = trim($ir['address'] ?? '');
+                    if ($irAddr === '' && !empty($ir['latitude']) && !empty($ir['longitude'])) {
+                        $irAddr = $ir['latitude'] . ', ' . $ir['longitude'];
+                    }
+                    $dbAttendanceMap[$d]['intermediateReports'][] = [
+                        'time' => !empty($ir['reported_at']) ? date('h:i A', strtotime($ir['reported_at'])) : '--',
+                        'clientName' => $ir['client_name'] ?? '',
+                        'address' => $irAddr ?: null
+                    ];
+                }
+            } catch (PDOException $ire) {
+                if ((string)$ire->getCode() !== '42S02') {
+                    error_log("Error loading intermediate reports: " . $ire->getMessage());
+                }
             }
         } catch (Exception $e) {
             error_log("Error loading attendance map: " . $e->getMessage());
@@ -946,6 +980,10 @@ $attendanceDayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', '
                 statusHtml = '<span class="att-pill-status att-pill-off"><i class="fa fa-coffee"></i> Weekoff</span>';
             } else {
                 statusHtml = '<span class="att-pill-status att-pill-empty"><i class="fa fa-circle-o"></i> Not Marked</span>';
+            }
+
+            if (record && record.intermediateReports && record.intermediateReports.length > 0) {
+                statusHtml += '<div style="margin-top:4px;"><span style="display:inline-block;background:#dbeafe;color:#1d4ed8;font-size:10px;font-weight:700;padding:1px 6px;border-radius:9999px;"><i class="fa fa-map-marker"></i> ' + record.intermediateReports.length + ' Visits</span></div>';
             }
 
             gridHtml += '<div class="' + cellClasses + '" data-date="' + dateStr + '" data-day="' + day + '" data-day-name="' + dayNames[dayOfWeek] + '" data-is-weekoff="' + (isWeekoff ? '1' : '0') + '">' +
@@ -1108,6 +1146,29 @@ $attendanceDayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', '
             } else {
                 $('#modalWorkingHoursRow').hide();
             }
+
+            var reports = Array.isArray(rec.intermediateReports) ? rec.intermediateReports : [];
+            if (reports.length > 0) {
+                $('#modalIntermediateCount').text(reports.length);
+                var irHtml = '';
+                for (var rIdx = 0; rIdx < reports.length; rIdx++) {
+                    var rep = reports[rIdx];
+                    var safeClient = $('<div>').text(rep.clientName || '').html();
+                    var safeTime = $('<div>').text(rep.time || '--').html();
+                    var safeAddr = $('<div>').text(rep.address || '').html();
+                    irHtml += '<div style="padding:8px 0;' + (rIdx > 0 ? 'border-top:1px dashed #e2e8f0;' : '') + '">' +
+                        '<div style="display:flex;justify-content:space-between;align-items:center;">' +
+                            '<strong style="font-size:12.5px;color:#0f172a;">' + (rIdx + 1) + '. ' + safeClient + '</strong>' +
+                            '<span style="font-size:11px;font-weight:700;color:#1d4ed8;">' + safeTime + '</span>' +
+                        '</div>' +
+                        (safeAddr ? '<div style="font-size:11px;color:#64748b;margin-top:2px;">' + safeAddr + '</div>' : '') +
+                    '</div>';
+                }
+                $('#modalIntermediateList').html(irHtml);
+                $('#modalIntermediateSection').show();
+            } else {
+                $('#modalIntermediateSection').hide();
+            }
         } else {
             $('#modalAttStatusBadge').html('<span class="att-pill-status att-pill-empty" style="font-size: 12px; padding: 4px 10px;"><i class="fa fa-circle-o"></i> Not Marked</span>');
             $('#modalPunchInVal').text('--:--');
@@ -1116,6 +1177,7 @@ $attendanceDayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', '
             $('#modalInAddressVal').hide();
             $('#modalOutAddressVal').hide();
             $('#modalWorkingHoursRow').hide();
+            $('#modalIntermediateSection').hide();
             var parts = dateStr.split('-');
             if (new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])).getDay() === weekoffDay) {
                 $('#modalAttStatusBadge').html('<span class="att-pill-status att-pill-off"><i class="fa fa-coffee"></i> Weekoff</span>');
