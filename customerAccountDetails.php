@@ -121,7 +121,7 @@
             $statement->execute();
             $consultingList = $statement->fetchAll();
                 // Service-wise Invoices and Financials
-                $svcInvSql = "SELECT inv.*, cf.firm_name, cf.firm_abbrevation FROM invoice_details inv LEFT JOIN consulting_firm cf ON inv.firm_id = cf.consulting_firm_id WHERE inv.customer_id = :customer_id AND inv.service_id = :service_id AND inv.is_deleted = 'No' ORDER BY inv.invoice_date DESC, inv.invoice_id DESC";
+                $svcInvSql = "SELECT inv.*, cf.firm_name, cf.firm_abbrevation FROM invoice_details inv LEFT JOIN consulting_firm cf ON inv.firm_id = cf.consulting_firm_id WHERE inv.customer_id = :customer_id AND inv.service_id = :service_id AND inv.is_deleted = 'No' ORDER BY inv.invoice_date ASC, inv.invoice_id ASC";
                 $svcInvStmt = $db->prepare($svcInvSql);
                 $svcInvStmt->bindParam(':customer_id', $_GET['customerid']);
                 $svcInvStmt->bindParam(':service_id', $serviceId);
@@ -242,7 +242,7 @@
             $statement->execute();
             $attachemntsList = $statement->fetchAll();
 
-            $invoices = "SELECT inv.invoice_id, inv.firm_id, inv.customer_id, inv.service_id, inv.customer_name, inv.invoice_no, inv.invoice_date, inv.total_amount, inv.svc_desc, cf.firm_name, cf.firm_abbrevation, s.service_type AS linked_service_type FROM invoice_details inv LEFT JOIN consulting_firm cf ON inv.firm_id = cf.consulting_firm_id LEFT JOIN services s ON inv.service_id = s.service_id WHERE inv.customer_id = :customer AND inv.is_deleted = 'No' ORDER BY inv.invoice_date DESC, inv.invoice_id DESC";
+            $invoices = "SELECT inv.invoice_id, inv.firm_id, inv.customer_id, inv.service_id, inv.customer_name, inv.invoice_no, inv.invoice_date, inv.total_amount, inv.svc_desc, cf.firm_name, cf.firm_abbrevation, s.service_type AS linked_service_type FROM invoice_details inv LEFT JOIN consulting_firm cf ON inv.firm_id = cf.consulting_firm_id LEFT JOIN services s ON inv.service_id = s.service_id WHERE inv.customer_id = :customer AND inv.is_deleted = 'No' ORDER BY inv.invoice_date ASC, inv.invoice_id ASC";
             $statement = $db->prepare($invoices);
             $statement->bindParam(':customer', $_GET["customerid"]);
             $statement->execute();
@@ -272,7 +272,7 @@
             }
             $clientLedger = loadClientLedger($db, $_GET['customerid'], $giveninvoices, $ledgerInvoiceServices);
 
-            $unassignedSql = "SELECT inv.invoice_id, inv.firm_id, inv.customer_id, inv.service_id, inv.customer_name, inv.invoice_no, inv.invoice_date, inv.net_price, inv.total_amount, inv.svc_desc, cf.firm_name, cf.firm_abbrevation FROM invoice_details inv LEFT JOIN consulting_firm cf ON inv.firm_id = cf.consulting_firm_id WHERE inv.customer_id = :customer AND inv.is_deleted = 'No' AND (inv.service_id IS NULL OR inv.service_id = 0 OR NOT EXISTS (SELECT 1 FROM services s LEFT JOIN customer_service_flow f ON f.service_id = s.service_id AND f.customer_id = s.customer_id WHERE s.service_id = inv.service_id AND s.customer_id = inv.customer_id AND COALESCE(s.is_delete,'N') <> 'Y' AND COALESCE(f.active,1) = 1)) ORDER BY inv.invoice_date DESC, inv.invoice_id DESC";
+            $unassignedSql = "SELECT inv.invoice_id, inv.firm_id, inv.customer_id, inv.service_id, inv.customer_name, inv.invoice_no, inv.invoice_date, inv.net_price, inv.total_amount, inv.svc_desc, cf.firm_name, cf.firm_abbrevation FROM invoice_details inv LEFT JOIN consulting_firm cf ON inv.firm_id = cf.consulting_firm_id WHERE inv.customer_id = :customer AND inv.is_deleted = 'No' AND (inv.service_id IS NULL OR inv.service_id = 0 OR NOT EXISTS (SELECT 1 FROM services s LEFT JOIN customer_service_flow f ON f.service_id = s.service_id AND f.customer_id = s.customer_id WHERE s.service_id = inv.service_id AND s.customer_id = inv.customer_id AND COALESCE(s.is_delete,'N') <> 'Y' AND COALESCE(f.active,1) = 1)) ORDER BY inv.invoice_date ASC, inv.invoice_id ASC";
             $unassignedStmt = $db->prepare($unassignedSql);
             $unassignedStmt->bindParam(':customer', $_GET["customerid"]);
             $unassignedStmt->execute();
@@ -673,7 +673,7 @@
                 $statement->execute();
                 $consultingList = $statement->fetchAll();
                 // Service-wise Invoices and Financials
-                $svcInvSql = "SELECT inv.*, cf.firm_name, cf.firm_abbrevation FROM invoice_details inv LEFT JOIN consulting_firm cf ON inv.firm_id = cf.consulting_firm_id WHERE inv.customer_id = :customer_id AND inv.service_id = :service_id AND inv.is_deleted = 'No' ORDER BY inv.invoice_date DESC, inv.invoice_id DESC";
+                $svcInvSql = "SELECT inv.*, cf.firm_name, cf.firm_abbrevation FROM invoice_details inv LEFT JOIN consulting_firm cf ON inv.firm_id = cf.consulting_firm_id WHERE inv.customer_id = :customer_id AND inv.service_id = :service_id AND inv.is_deleted = 'No' ORDER BY inv.invoice_date ASC, inv.invoice_id ASC";
                 $svcInvStmt = $db->prepare($svcInvSql);
                 $svcInvStmt->bindParam(':customer_id', $_GET['customerid']);
                 $svcInvStmt->bindParam(':service_id', $serviceId);
