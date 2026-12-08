@@ -239,23 +239,26 @@ if ($isGstApplicable === 'Yes' && isset($_POST['gstPercent'])) {
         if (!$firmBanks && $firm) {
             $hasFirmBank = trim((string)($firm['bank_name'] ?? '')) !== '' || trim((string)($firm['bank_account_no'] ?? '')) !== '' || !empty($bankAbbr);
             if ($hasFirmBank) {
+                $firmAbbrCode = trim((string)($firm['firm_abbrevation'] ?? ''));
+                $firstBankAbbr = resolveBankOnlyAbbr($firm['bank_name'] ?? '', $bankAbbr[0]['bank_abbr'] ?? '', $firmAbbrCode);
                 $firmBanks[] = [
                     'bank_name' => $firm['bank_name'] ?? '',
                     'bank_account_no' => $firm['bank_account_no'] ?? '',
                     'bank_address' => $firm['bank_address'] ?? '',
                     'ifsc_code' => $firm['ifsc_code'] ?? '',
                     'micr_no' => $firm['micr_no'] ?? '',
-                    'bank_abbr' => $bankAbbr[0]['bank_abbr'] ?? '',
+                    'bank_abbr' => $firstBankAbbr,
                 ];
                 for ($bi = 1; $bi < count($bankAbbr); $bi++) {
-                    if (trim((string)($bankAbbr[$bi]['bank_abbr'] ?? '')) !== '') {
+                    $extraAbbr = resolveBankOnlyAbbr('', $bankAbbr[$bi]['bank_abbr'] ?? '', $firmAbbrCode);
+                    if ($extraAbbr !== '') {
                         $firmBanks[] = [
                             'bank_name' => '',
                             'bank_account_no' => '',
                             'bank_address' => '',
                             'ifsc_code' => '',
                             'micr_no' => '',
-                            'bank_abbr' => $bankAbbr[$bi]['bank_abbr'],
+                            'bank_abbr' => $extraAbbr,
                         ];
                     }
                 }

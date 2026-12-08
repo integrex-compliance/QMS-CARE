@@ -69,6 +69,8 @@ if (isset($_POST['invoiceCustomerId'])) {
 }
 $customerDetails = "SELECT * FROM customer_details WHERE customer_id = :customer_id";
 $serviceId = null;
+require_once __DIR__ . '/payment_schema.php';
+ensurePaymentSchema($db);
 if (!empty($_POST['invoiceEditId'])) {
     // The account and invoice-list editors both edit the same document.
     // Its service is managed by the link action, independently of the form.
@@ -80,7 +82,6 @@ if (!empty($_POST['invoiceEditId'])) {
         $db->rollBack(); http_response_code(409); exit('Review the invoice service before changing the customer.');
     }
 } else {
-    require_once __DIR__ . '/payment_schema.php';
     $serviceId = (int)($_POST['invoiceServiceId'] ?? 0);
     if (!$serviceId || !in_array($serviceId, array_column(paymentInvoiceServices($db, $customerId), 'service_id'))) {
         http_response_code(422); exit('Choose an active service belonging to this customer.');
@@ -177,6 +178,17 @@ $bank_address = $firmDetails['bank_address'];
 $bank_account_no = $firmDetails['bank_account_no'];
 $ifsc_code = $firmDetails['ifsc_code'];
 $micr_no = $firmDetails['micr_no'];
+$selectedInvoiceBankAbbr = trim((string)(!empty($_POST['invoiceEditId']) ? ($_POST['invoiceEditBankAbbr'] ?? '') : ($_POST['invoiceBankAbbr'] ?? '')));
+if ($selectedInvoiceBankAbbr !== '') {
+    $matchedBankRow = findConsultingFirmBankRow($db, $firm_id, $selectedInvoiceBankAbbr);
+    if ($matchedBankRow) {
+        $bank_name = $matchedBankRow['bank_name'];
+        $bank_address = $matchedBankRow['bank_address'];
+        $bank_account_no = $matchedBankRow['bank_account_no'];
+        $ifsc_code = $matchedBankRow['ifsc_code'];
+        $micr_no = $matchedBankRow['micr_no'];
+    }
+}
 $firmAddress = $firmDetails['firm_address'];
 $firmContact = $firmDetails['firm_contact'];
 $invoice = $firmDetails['invoice_no'];
@@ -216,7 +228,7 @@ if (isset($_POST['invoiceEditId']) && !empty($_POST['invoiceEditId'])) {
     $visible->execute([$invoiceid]);
     if (!$visible->fetchColumn()) { http_response_code(404); exit('Invoice not found.'); }
     $newInvoice = $_POST['invoiceEditNo'];
-    $invoiceUpdate = "UPDATE invoice_details SET customer_id = :customerId, customer_name = :customerName, invoice_date = :invoicedate, net_price = :netprice, service_tax = :servicetax, total_amount = :amount, svc_desc = :invsvc, svc_amount = :svcamt,tax_type = :taxtype  WHERE invoice_id = :id";
+    $invoiceUpdate = "UPDATE invoice_details SET customer_id = :customerId, customer_name = :customerName, invoice_date = :invoicedate, net_price = :netprice, service_tax = :servicetax, total_amount = :amount, svc_desc = :invsvc, svc_amount = :svcamt, tax_type = :taxtype, bank_abbr = :bankAbbr WHERE invoice_id = :id";
     $statement = $db->prepare($invoiceUpdate);
     $statement->bindParam(':id', $_POST['invoiceEditId']);
     $statement->bindParam(':customerId', $customerId);
@@ -229,6 +241,7 @@ if (isset($_POST['invoiceEditId']) && !empty($_POST['invoiceEditId'])) {
     $statement->bindParam(':svcamt', $svcamount);
     $statement->bindParam(':amount', $total_amt);
     $statement->bindParam(':taxtype', $tax_type);
+    $statement->bindValue(':bankAbbr', $selectedInvoiceBankAbbr !== '' ? $selectedInvoiceBankAbbr : null);
     $statement->execute();
 
     $deleteInvoiceService = "DELETE FROM invoice_services WHERE invoice_ids = :id";
@@ -284,8 +297,8 @@ if (isset($_POST['invoiceEditId']) && !empty($_POST['invoiceEditId'])) {
     }
 
 
-    $invoiceDetails = "INSERT INTO invoice_details (firm_id, customer_id, service_id, customer_name, invoice_no, invoice_date, net_price, service_tax, total_amount, svc_desc, svc_amount, tax_type) VALUES "
-            . "(:firmid, :customer_id, :service_id, :customer_name, :invoiceno, :invoicedate, :netprice, :servicetax, :amount, :invsvc, :svcamt, :taxtype)";
+    $invoiceDetails = "INSERT INTO invoice_details (firm_id, customer_id, service_id, customer_name, invoice_no, invoice_date, net_price, service_tax, total_amount, svc_desc, svc_amount, tax_type, bank_abbr) VALUES "
+            . "(:firmid, :customer_id, :service_id, :customer_name, :invoiceno, :invoicedate, :netprice, :servicetax, :amount, :invsvc, :svcamt, :taxtype, :bankAbbr)";
 //        $invoiceDetails = "INSERT INTO invoice_details (firm_id,customer_id, firm_name, firm_address, firm_logo, invoice_no, invoice_date, pan_no,bank_name, bank_address, account_no, ifsc_code, micr_no, mail_id, customer_name, customer_address, contact_no, net_price, service_tax, total_amount,firm_sign, firm_abbrevation) "
 //                . "VALUES (:firmid,:customer_id,:firmname,:firmaddress,:firmlogo,:invoiceno,:invoicedate,:panno,:bankname,:bankaddress,:accno,:ifsccode,:micrno,:mailid,:customername,:customeraddress,:contactno,:netprice,:servicetax,:amount,:sign,:abbrevation);";
     $statement = $db->prepare($invoiceDetails);
@@ -302,6 +315,7 @@ if (isset($_POST['invoiceEditId']) && !empty($_POST['invoiceEditId'])) {
     $statement->bindParam(':svcamt', $svcamount);
     $statement->bindParam(':amount', $total_amt);
     $statement->bindParam(':taxtype', $tax_type);
+    $statement->bindValue(':bankAbbr', $selectedInvoiceBankAbbr !== '' ? $selectedInvoiceBankAbbr : null);
     $statement->execute();
 
     $sql = "SELECT max(LAST_INSERT_ID(invoice_id)) as id From invoice_details";

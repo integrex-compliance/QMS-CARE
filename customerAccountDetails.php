@@ -224,6 +224,11 @@
 
             $firmBankOptionsByFirm = loadConsultingFirmBankOptionsMap($db);
             $invoiceFirmBankLabels = consultingFirmInvoiceBankLabels($db);
+            $consultFirmsById = [];
+            foreach ($consultFirm as $cfRow) {
+                $cfKey = trim((string)($cfRow['consulting_firm_id'] ?? ''));
+                if ($cfKey !== '') $consultFirmsById[$cfKey] = $cfRow;
+            }
 
             $allConsultant = "SELECT * FROM consultant";
             $statement = $db->prepare($allConsultant);
@@ -1188,12 +1193,9 @@
                                                                     <tr class="inv-data-row" data-invoice-id="<?php echo (int)$sInv['invoice_id']; ?>" data-gross-amt="<?php echo $invGross; ?>">
                                                                         <td style="padding: 2px 4px; border: none;">
                                                                             <?php
-                                                                            $invFirmKey = trim((string)($sInv['firm_id'] ?? ''));
-                                                                            $invBankMeta = $invoiceFirmBankLabels[$invFirmKey] ?? null;
-                                                                            $invBankDisplay = $invBankMeta['label'] ?? (trim((string)($sInv['firm_abbrevation'] ?? '')) ?: (trim((string)($sInv['firm_name'] ?? '')) ?: 'Bank unavailable'));
-                                                                            $invBankTitle = $invBankMeta['title'] ?? trim((string)($sInv['firm_name'] ?? ''));
+                                                                            $invBankMeta = resolveInvoiceDisplayBank($sInv, $consultingList ?? [], $invoiceFirmBankLabels ?? [], $consultFirmsById ?? []);
                                                                             ?>
-                                                                            <div class="invoice-firm-name" title="<?php echo htmlspecialchars($invBankTitle, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($invBankDisplay, ENT_QUOTES, 'UTF-8'); ?></div>
+                                                                            <div class="invoice-firm-name" data-explicit-bank="<?php echo $invBankMeta['explicit'] ? '1' : '0'; ?>" title="<?php echo htmlspecialchars($invBankMeta['title'], ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($invBankMeta['label'], ENT_QUOTES, 'UTF-8'); ?></div>
                                                                         </td>
                                                                         <td style="padding: 2px 4px; border: none;">
                                                                             <span class="inv-pill" style="border: 1px solid #86efac; background: #f0fdf4; border-radius: 4px; padding: 1px 4px; display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; font-weight: 600; color: #166534; max-width: 100%;">
@@ -1339,10 +1341,11 @@
                                                                                 <?php } ?>
                                                                             </div>
                                                                         <?php
-                                                                        $receiptInvoiceId = (int)($consult['invoice_id'] ?? 0);
+                                                                        $savedReceiptInvoiceId = (int)($consult['invoice_id'] ?? 0);
+                                                                        $receiptInvoiceId = $savedReceiptInvoiceId;
                                                                         $receiptSuggestion = (int)($suggestedReceiptInvoice[(int)($consult['consulting_id'] ?? 0)] ?? 0);
                                                                         if (!$receiptInvoiceId && $receiptSuggestion) $receiptInvoiceId = $receiptSuggestion;
-                                                                        echo receiptInvoiceSelect($currentServiceInvoices ?? [], $receiptInvoiceId, $fieldAccess, $otherInvoices ?? []); ?>
+                                                                        echo receiptInvoiceSelect($currentServiceInvoices ?? [], $receiptInvoiceId, $fieldAccess, $otherInvoices ?? [], $savedReceiptInvoiceId); ?>
                                                                         </td>
                                                                         <td style="padding: 2px 4px; border: none;">
                                                                             <div class="table-edit-control">

@@ -200,6 +200,64 @@ function syncConsultingFirmAbbrs(PDO $db, $firmId, array $banks, array $legacyAb
     }
 }
 
+function deriveBankAbbrFromName($bankName) {
+    $raw = trim((string)$bankName);
+    if ($raw === '') return '';
+    $lower = strtolower($raw);
+    $known = [
+        'idbi' => 'IDBI',
+        'hdfc' => 'HDFC',
+        'icici' => 'ICICI',
+        'state bank' => 'SBI',
+        'sbi' => 'SBI',
+        'axis' => 'AXIS',
+        'kotak' => 'KOTAK',
+        'lonavala sahakari' => 'LSB',
+        'lonavla sahkari' => 'LSB',
+        'bank of baroda' => 'BOB',
+        'bank of india' => 'BOI',
+        'bank of maharashtra' => 'BOM',
+        'punjab national' => 'PNB',
+        'union bank' => 'UBI',
+        'canara' => 'CANARA',
+        'yes bank' => 'YES',
+        'indusind' => 'INDUSIND',
+    ];
+    foreach ($known as $needle => $abbr) {
+        if (strpos($lower, $needle) !== false) return $abbr;
+    }
+    $clean = preg_replace('/[^a-zA-Z0-9\s]/', ' ', $raw);
+    $words = preg_split('/\s+/', trim($clean));
+    $stop = ['bank', 'ltd', 'limited', 'co', 'operative', 'coop', 'of', 'india', 'branch', 'the'];
+    $kept = [];
+    foreach ($words as $w) {
+        if ($w !== '' && !in_array(strtolower($w), $stop, true)) {
+            $kept[] = $w;
+        }
+    }
+    if (count($kept) >= 2) {
+        $initials = '';
+        foreach ($kept as $w) $initials .= strtoupper($w[0]);
+        return substr($initials, 0, 6);
+    }
+    if (count($kept) === 1) {
+        return strtoupper(substr($kept[0], 0, 8));
+    }
+    return strtoupper(substr(preg_replace('/\s+/', '', $clean), 0, 8));
+}
+
+function resolveBankOnlyAbbr($bankName, $bankAbbr = '', $firmAbbr = '') {
+    $bankAbbr = trim((string)$bankAbbr);
+    $firmAbbr = trim((string)$firmAbbr);
+    $bankName = trim((string)$bankName);
+    if ($bankAbbr !== '' && ($firmAbbr === '' || strcasecmp($bankAbbr, $firmAbbr) !== 0)) {
+        return $bankAbbr;
+    }
+    $derived = deriveBankAbbrFromName($bankName);
+    if ($derived !== '') return $derived;
+    return ($firmAbbr !== '' && strcasecmp($bankAbbr, $firmAbbr) === 0) ? '' : $bankAbbr;
+}
+
 function consultingFirmBankOptions(array $firms, array $abbrRows, array $firmBankRows = []) {
     $abbrsByFirmId = [];
     foreach ($abbrRows as $row) {
@@ -223,6 +281,7 @@ function consultingFirmBankOptions(array $firms, array $abbrRows, array $firmBan
     foreach ($firms as $firm) {
         $firmName = trim((string)($firm['firm_name'] ?? ''));
         $firmId = (string)($firm['consulting_firm_id'] ?? '');
+        $firmAbbr = trim((string)($firm['firm_abbrevation'] ?? ''));
         if ($firmName === '' || $firmId === '') continue;
         $options = [];
         $seenValues = [];
@@ -233,10 +292,11 @@ function consultingFirmBankOptions(array $firms, array $abbrRows, array $firmBan
             foreach ($firmBanks as $idx => $fb) {
                 $bankName = trim((string)($fb['bank_name'] ?? ''));
                 $bankAcc = trim((string)($fb['bank_account_no'] ?? ''));
-                $abbr = trim((string)($fb['bank_abbr'] ?? ''));
-                if ($abbr === '' && $idx === 0 && count($firmBanks) === 1 && count($abbrs) === 1) {
-                    $abbr = $abbrs[0];
+                $rawAbbr = trim((string)($fb['bank_abbr'] ?? ''));
+                if ($rawAbbr === '' && $idx === 0 && count($firmBanks) === 1 && count($abbrs) === 1) {
+                    $rawAbbr = $abbrs[0];
                 }
+                $abbr = resolveBankOnlyAbbr($bankName, $rawAbbr, $firmAbbr);
                 if ($bankName === '' && $bankAcc === '' && $abbr === '') continue;
                 $val = $abbr !== ''
                     ? $abbr
@@ -246,34 +306,51 @@ function consultingFirmBankOptions(array $firms, array $abbrRows, array $firmBan
                 if ($bankAcc !== '') $detailParts[] = $bankAcc;
                 $detail = implode(' - ', $detailParts);
                 $lbl = ($abbr !== '' && $detail !== '') ? $abbr . ' (' . $detail . ')' : ($abbr !== '' ? $abbr : $detail);
-                if (!isset($seenValues[$val])) {
-                    $options[] = ['value' => $val, 'label' => $lbl];
-                    $seenValues[$val] = true;
+                $key = strtolower($val);
+                if (!isset($seenValues[$key])) {
+                    $options[] = ['value' => $val, 'label' => $lbl, 'bank_name' => $bankName, 'bank_account_no' => $bankAcc];
+                    $seenValues[$key] = true;
                 }
             }
-            foreach ($abbrs as $abbr) {
-                if (!isset($seenValues[$abbr])) {
-                    $options[] = ['value' => $abbr, 'label' => $abbr];
-                    $seenValues[$abbr] = true;
+            foreach ($abbrs as $rawAbbr) {
+                $abbr = resolveBankOnlyAbbr('', $rawAbbr, $firmAbbr);
+                if ($abbr === '') continue;
+                $key = strtolower($abbr);
+                if (!isset($seenValues[$key])) {
+                    $options[] = ['value' => $abbr, 'label' => $abbr, 'bank_name' => '', 'bank_account_no' => ''];
+                    $seenValues[$key] = true;
                 }
             }
         } else {
             $bankName = trim((string)($firm['bank_name'] ?? ''));
             $bankAcc = trim((string)($firm['bank_account_no'] ?? ''));
-            if ($abbrs) {
+            $resolvedFromAbbrs = [];
+            foreach ($abbrs as $rawAbbr) {
+                $abbr = resolveBankOnlyAbbr(count($abbrs) === 1 ? $bankName : '', $rawAbbr, $firmAbbr);
+                if ($abbr !== '' && !isset($seenValues[strtolower($abbr)])) {
+                    $resolvedFromAbbrs[] = $abbr;
+                    $seenValues[strtolower($abbr)] = true;
+                }
+            }
+            if ($resolvedFromAbbrs) {
                 $extraParts = [];
                 if ($bankName !== '') $extraParts[] = $bankName;
                 if ($bankAcc !== '') $extraParts[] = $bankAcc;
-                $singleExtra = count($abbrs) === 1 ? implode(' - ', $extraParts) : '';
-                foreach ($abbrs as $abbr) {
+                $singleExtra = count($resolvedFromAbbrs) === 1 ? implode(' - ', $extraParts) : '';
+                foreach ($resolvedFromAbbrs as $abbr) {
                     $options[] = [
                         'value' => $abbr,
                         'label' => $singleExtra !== '' ? $abbr . ' (' . $singleExtra . ')' : $abbr,
+                        'bank_name' => count($resolvedFromAbbrs) === 1 ? $bankName : '',
+                        'bank_account_no' => count($resolvedFromAbbrs) === 1 ? $bankAcc : '',
                     ];
                 }
             } elseif ($bankName !== '' || $bankAcc !== '') {
-                $fallbackVal = ($bankName !== '' && $bankAcc !== '') ? $bankName . ' - ' . $bankAcc : ($bankAcc !== '' ? $bankAcc : $bankName);
-                $options[] = ['value' => $fallbackVal, 'label' => $fallbackVal];
+                $abbr = resolveBankOnlyAbbr($bankName, '', $firmAbbr);
+                $val = $abbr !== '' ? $abbr : (($bankName !== '' && $bankAcc !== '') ? $bankName . ' - ' . $bankAcc : ($bankAcc !== '' ? $bankAcc : $bankName));
+                $detail = implode(' - ', array_filter([$bankName, $bankAcc], 'strlen'));
+                $lbl = ($abbr !== '' && $detail !== '') ? $abbr . ' (' . $detail . ')' : $val;
+                $options[] = ['value' => $val, 'label' => $lbl, 'bank_name' => $bankName, 'bank_account_no' => $bankAcc];
             }
         }
         $byFirmName[$firmName] = $options;
@@ -287,22 +364,26 @@ function isValidConsultingBankForFirm(array $bankOptionsByFirm, $firmName, $bank
     $options = resolveFirmBankOptions($bankOptionsByFirm, $firmName);
     if (!$options) return true;
     foreach ($options as $opt) {
-        if ((string)($opt['value'] ?? '') === $bankValue) return true;
+        if (strcasecmp((string)($opt['value'] ?? ''), $bankValue) === 0) return true;
     }
     return false;
 }
 
-function loadConsultingFirmBankOptionsMap(PDO $db) {
+function fetchConsultingFirmBankContext(PDO $db) {
     try {
         $firms = $db->query('SELECT * FROM consulting_firm')->fetchAll(PDO::FETCH_ASSOC);
     } catch (PDOException $e) {
-        return [];
+        return [[], [], []];
     }
     $abbrRows = [];
     try {
         $abbrRows = $db->query("SELECT firm_ids, bank_abbr FROM consulting_abbrevation WHERE firm_ids IS NOT NULL AND TRIM(firm_ids) <> '' AND bank_abbr IS NOT NULL AND TRIM(bank_abbr) <> '' ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
     } catch (PDOException $e) {}
-    $bankRows = loadConsultingFirmBanks($db);
+    return [$firms, $abbrRows, loadConsultingFirmBanks($db)];
+}
+
+function loadConsultingFirmBankOptionsMap(PDO $db) {
+    [$firms, $abbrRows, $bankRows] = fetchConsultingFirmBankContext($db);
     return consultingFirmBankOptions($firms, $abbrRows, $bankRows);
 }
 
@@ -336,31 +417,35 @@ function consultingFirmInvoiceBankLabelsFromData(array $firms, array $abbrRows, 
         $firmBanks = $banksByFirmId[$fid] ?? [];
         if ($firmBanks) {
             foreach ($firmBanks as $fb) {
-                $abbr = trim((string)($fb['bank_abbr'] ?? ''));
                 $bName = trim((string)($fb['bank_name'] ?? ''));
                 $bAcc = trim((string)($fb['bank_account_no'] ?? ''));
+                $abbr = resolveBankOnlyAbbr($bName, $fb['bank_abbr'] ?? '', $firmAbbr);
                 $short = $abbr !== '' ? $abbr : ($bName !== '' ? $bName : $bAcc);
                 if ($short !== '' && !in_array($short, $shortParts, true)) $shortParts[] = $short;
                 $detail = implode(' - ', array_filter([$bName, $bAcc], 'strlen'));
                 if ($detail !== '') $detailParts[] = ($abbr !== '' ? $abbr . ': ' : '') . $detail;
             }
         } else {
-            foreach ($abbrsByFirmId[$fid] ?? [] as $abbr) {
-                $shortParts[] = $abbr;
-            }
             $bName = trim((string)($firm['bank_name'] ?? ''));
             $bAcc = trim((string)($firm['bank_account_no'] ?? ''));
+            $rawAbbrs = $abbrsByFirmId[$fid] ?? [];
+            foreach ($rawAbbrs as $rawAbbr) {
+                $abbr = resolveBankOnlyAbbr(count($rawAbbrs) === 1 ? $bName : '', $rawAbbr, $firmAbbr);
+                if ($abbr !== '' && !in_array($abbr, $shortParts, true)) $shortParts[] = $abbr;
+            }
             if (!$shortParts && ($bName !== '' || $bAcc !== '')) {
-                $shortParts[] = $bName !== '' ? $bName : $bAcc;
+                $derived = resolveBankOnlyAbbr($bName, '', $firmAbbr);
+                $shortParts[] = $derived !== '' ? $derived : ($bName !== '' ? $bName : $bAcc);
             }
             $detail = implode(' - ', array_filter([$bName, $bAcc], 'strlen'));
             if ($detail !== '') $detailParts[] = $detail;
         }
 
-        $display = $shortParts ? implode(', ', $shortParts) : ($firmAbbr !== '' ? $firmAbbr : ($firmName !== '' ? $firmName : 'Bank unavailable'));
+        $display = $shortParts[0] ?? 'Bank N/A';
         $titleParts = array_filter([$firmName, implode(' | ', $detailParts)], 'strlen');
         $labels[$fid] = [
             'label' => $display,
+            'all_labels' => $shortParts,
             'title' => implode(' — ', $titleParts),
         ];
     }
@@ -368,16 +453,60 @@ function consultingFirmInvoiceBankLabelsFromData(array $firms, array $abbrRows, 
 }
 
 function consultingFirmInvoiceBankLabels(PDO $db) {
-    try {
-        $firms = $db->query('SELECT * FROM consulting_firm')->fetchAll(PDO::FETCH_ASSOC);
-    } catch (PDOException $e) {
-        return [];
+    [$firms, $abbrRows, $bankRows] = fetchConsultingFirmBankContext($db);
+    return consultingFirmInvoiceBankLabelsFromData($firms, $abbrRows, $bankRows);
+}
+
+function resolveInvoiceDisplayBank(array $invoice, array $consultingList, array $invoiceFirmBankLabels, array $firmsById = []) {
+    $firmId = trim((string)($invoice['firm_id'] ?? ''));
+    $firmMeta = $invoiceFirmBankLabels[$firmId] ?? null;
+    $firmRow = $firmsById[$firmId] ?? [];
+    $firmName = trim((string)($firmRow['firm_name'] ?? ($invoice['firm_name'] ?? '')));
+    $firmAbbr = trim((string)($firmRow['firm_abbrevation'] ?? ($invoice['firm_abbrevation'] ?? '')));
+
+    $explicit = trim((string)($invoice['bank_abbr'] ?? ''));
+    if ($explicit !== '') {
+        $resolved = resolveBankOnlyAbbr('', $explicit, $firmAbbr);
+        $label = $resolved !== '' ? $resolved : $explicit;
+        return ['label' => $label, 'title' => $firmName !== '' ? $firmName . ' — ' . $label : $label, 'explicit' => true];
     }
-    $abbrRows = [];
-    try {
-        $abbrRows = $db->query("SELECT firm_ids, bank_abbr FROM consulting_abbrevation WHERE firm_ids IS NOT NULL AND TRIM(firm_ids) <> '' AND bank_abbr IS NOT NULL AND TRIM(bank_abbr) <> '' ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
-    } catch (PDOException $e) {}
-    return consultingFirmInvoiceBankLabelsFromData($firms, $abbrRows, loadConsultingFirmBanks($db));
+
+    $invId = (int)($invoice['invoice_id'] ?? 0);
+    $linkedBank = '';
+    $serviceBanks = [];
+    foreach ($consultingList as $c) {
+        $b = trim((string)($c['bank_ac'] ?? ''));
+        if ($b === '') continue;
+        $serviceBanks[$b] = true;
+        if ($invId > 0 && (int)($c['invoice_id'] ?? 0) === $invId && $linkedBank === '') {
+            $linkedBank = $b;
+        }
+    }
+    $chosenReceiptBank = $linkedBank !== '' ? $linkedBank : (count($serviceBanks) === 1 ? (string)array_key_first($serviceBanks) : '');
+    if ($chosenReceiptBank !== '') {
+        $fallbackBankName = trim((string)($firmRow['bank_name'] ?? ''));
+        $resolved = resolveBankOnlyAbbr(strcasecmp($chosenReceiptBank, $firmAbbr) === 0 ? $fallbackBankName : '', $chosenReceiptBank, $firmAbbr);
+        $label = $resolved !== '' ? $resolved : $chosenReceiptBank;
+        return ['label' => $label, 'title' => $firmMeta['title'] ?? $firmName, 'explicit' => false];
+    }
+
+    return [
+        'label' => $firmMeta['label'] ?? 'Bank N/A',
+        'title' => $firmMeta['title'] ?? $firmName,
+        'explicit' => false,
+    ];
+}
+
+function findConsultingFirmBankRow(PDO $db, $firmId, $bankAbbr) {
+    $firmId = (int)$firmId;
+    $bankAbbr = trim((string)$bankAbbr);
+    if ($firmId <= 0 || $bankAbbr === '') return null;
+    foreach (loadConsultingFirmBanks($db) as $row) {
+        if ((int)($row['consulting_firm_id'] ?? 0) === $firmId && strcasecmp(trim((string)($row['bank_abbr'] ?? '')), $bankAbbr) === 0) {
+            return $row;
+        }
+    }
+    return null;
 }
 
 function resolveFirmBankOptions(array $bankOptionsByFirm, $firmName) {
@@ -391,7 +520,7 @@ function resolveFirmBankOptions(array $bankOptionsByFirm, $firmName) {
 }
 
 function receiptBankSelect(array $bankOptions, $selected, $serviceId, $access = '') {
-    $selected = (string)$selected;
+    $selected = trim((string)$selected);
     $disabledAttr = ($access === 'readonly') ? ' disabled' : '';
     $html = '<select data-row-id="' . htmlspecialchars((string)$serviceId, ENT_QUOTES, 'UTF-8') . '" class="consultingBankAcccountNo form-control" name="consultingBankAcccountNo" aria-label="Bank account"' . $disabledAttr . '>';
     $html .= '<option value="">Bank / A/c</option>';
@@ -400,7 +529,7 @@ function receiptBankSelect(array $bankOptions, $selected, $serviceId, $access = 
         $val = (string)($opt['value'] ?? '');
         $lbl = (string)($opt['label'] ?? $val);
         if ($val === '') continue;
-        $isSelected = ($selected !== '' && $selected === $val);
+        $isSelected = ($selected !== '' && strcasecmp($selected, $val) === 0);
         if ($isSelected) $found = true;
         $html .= '<option value="' . htmlspecialchars($val, ENT_QUOTES, 'UTF-8') . '"' . ($isSelected ? ' selected' : '') . '>'
             . htmlspecialchars($lbl, ENT_QUOTES, 'UTF-8') . '</option>';
@@ -412,8 +541,10 @@ function receiptBankSelect(array $bankOptions, $selected, $serviceId, $access = 
     return $html . '</select>';
 }
 
-function receiptInvoiceSelect(array $invoices, $selected, $access, array $otherInvoices = []) {
-    $html = '<select class="receipt-invoice-select" data-saved="' . (int)$selected . '" aria-label="Invoice for receipt"' . ($access === 'readonly' ? ' disabled' : '') . '>';
+function receiptInvoiceSelect(array $invoices, $selected, $access, array $otherInvoices = [], $savedId = null) {
+    $savedValue = $savedId === null ? (int)$selected : (int)$savedId;
+    $changedAttr = ((int)$selected !== $savedValue) ? ' data-changed="1"' : '';
+    $html = '<select class="receipt-invoice-select" data-saved="' . $savedValue . '"' . $changedAttr . ' aria-label="Invoice for receipt"' . ($access === 'readonly' ? ' disabled' : '') . '>';
     $html .= '<option value="0">No invoice</option>';
     foreach ($invoices as $invoice) {
         $id = (int)$invoice['invoice_id'];
@@ -446,7 +577,10 @@ function ensurePaymentSchema(PDO $db) {
             'bad_debt' => 'DECIMAL(15,2) NOT NULL DEFAULT 0',
         ],
         'services' => ['service_notes' => 'TEXT NULL'],
-        'invoice_details' => ['service_id' => 'INT NULL'],
+        'invoice_details' => [
+            'service_id' => 'INT NULL',
+            'bank_abbr' => 'VARCHAR(50) NULL',
+        ],
     ];
     foreach ($required as $table => $columns) {
         $existing = paymentTableColumns($db, $table);

@@ -163,6 +163,17 @@ $bank_account_no = $firmDetails['bank_account_no'];
 
 $ifsc_code = $firmDetails['ifsc_code'];
 $micr_no = $firmDetails['micr_no'];
+if (!empty($invoiceDetails['bank_abbr'])) {
+    require_once __DIR__ . '/payment_schema.php';
+    $matchedBankRow = findConsultingFirmBankRow($db, $invoiceDetails['firm_id'], $invoiceDetails['bank_abbr']);
+    if ($matchedBankRow) {
+        $bank_name = $matchedBankRow['bank_name'];
+        $bank_address = $matchedBankRow['bank_address'];
+        $bank_account_no = $matchedBankRow['bank_account_no'];
+        $ifsc_code = $matchedBankRow['ifsc_code'];
+        $micr_no = $matchedBankRow['micr_no'];
+    }
+}
 $firmSign = $firmDetails['firmSignature'];
 if (!empty($firmSign) && !file_exists($firmSign)) {
     $firmSign = '';

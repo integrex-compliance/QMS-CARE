@@ -26,18 +26,22 @@ function renderBankTable(array $consultingList, $fieldAccess = '', array $servic
 }
 
 $firms = [
-    ['consulting_firm_id' => 34, 'firm_name' => 'INTEGREX COMPLIANCE TECH PRIVATE LIMITED', 'bank_name' => 'HDFC Bank', 'bank_account_no' => '50200112371211'],
-    ['consulting_firm_id' => 99, 'firm_name' => 'Fallback Firm', 'bank_name' => 'Axis Bank', 'bank_account_no' => '9988776655'],
+    ['consulting_firm_id' => 34, 'firm_name' => 'INTEGREX COMPLIANCE TECH PRIVATE LIMITED', 'firm_abbrevation' => 'INTEGREX', 'bank_name' => 'HDFC Bank', 'bank_account_no' => '50200112371211'],
+    ['consulting_firm_id' => 33, 'firm_name' => 'Pune Management Certification', 'firm_abbrevation' => 'PMC', 'bank_name' => 'IDBI Bank Ltd', 'bank_account_no' => '0087102000058566'],
+    ['consulting_firm_id' => 99, 'firm_name' => 'Fallback Firm', 'firm_abbrevation' => 'FF', 'bank_name' => 'Axis Bank', 'bank_account_no' => '9988776655'],
 ];
 $abbrs = [
     ['firm_ids' => '34', 'bank_abbr' => 'HDFC'],
+    ['firm_ids' => '33', 'bank_abbr' => 'PMC'],
 ];
 $firmBankMap = consultingFirmBankOptions($firms, $abbrs);
 $integrexOptions = resolveFirmBankOptions($firmBankMap, 'integrex compliance tech private limited');
 checkBank(count($integrexOptions) === 1 && $integrexOptions[0]['value'] === 'HDFC', 'Relevant firm must expose Master Creator bank abbreviation');
 checkBank(strpos($integrexOptions[0]['label'], '50200112371211') !== false, 'Single bank firm option should display account number context');
+$pmcOptions = resolveFirmBankOptions($firmBankMap, 'Pune Management Certification');
+checkBank(count($pmcOptions) === 1 && $pmcOptions[0]['value'] === 'IDBI', 'Must derive bank abbreviation (IDBI), never consulting firm abbreviation (PMC)');
 $fallbackOptions = resolveFirmBankOptions($firmBankMap, 'Fallback Firm');
-checkBank(count($fallbackOptions) === 1 && $fallbackOptions[0]['value'] === 'Axis Bank - 9988776655', 'Firm without abbreviation must fall back to Master Creator bank name/account');
+checkBank(count($fallbackOptions) === 1 && $fallbackOptions[0]['value'] === 'AXIS', 'Firm without abbreviation must derive short bank abbreviation from bank name');
 
 $banks = ['HDFC', 'SBI "Main" & Branch <1>', ''];
 $rows = [];
@@ -126,7 +130,13 @@ checkBank($multiXpath->query('//td[5]//select[@name="consultingBankAcccountNo"]/
 checkBank($multiXpath->query('//td[5]//select[@name="consultingBankAcccountNo"]/option[@value="ICICI" and @selected]')->length === 1, 'Second firm bank must appear and stay selected in payment dropdown');
 
 $invBankLabels = consultingFirmInvoiceBankLabels($db);
-checkBank(($invBankLabels['34']['label'] ?? '') === 'HDFC, ICICI', 'Invoicing table must show concise bank abbreviations for firm invoices');
+checkBank(($invBankLabels['34']['label'] ?? '') === 'HDFC', 'Invoicing table must show primary bank abbreviation when single bank applies');
 checkBank(strpos($invBankLabels['34']['title'] ?? '', 'INTEGREX COMPLIANCE TECH PRIVATE LIMITED') !== false, 'Tooltip should retain full consulting firm and bank details');
+
+$resolvedExplicit = resolveInvoiceDisplayBank(['invoice_id' => 10, 'firm_id' => 34, 'bank_abbr' => 'ICICI'], [['invoice_id' => 10, 'bank_ac' => 'HDFC']], $invBankLabels);
+checkBank($resolvedExplicit['label'] === 'ICICI' && $resolvedExplicit['explicit'] === true, 'Explicit invoice bank_abbr must override receipt bank');
+$resolvedFromReceipt = resolveInvoiceDisplayBank(['invoice_id' => 10, 'firm_id' => 34, 'bank_abbr' => ''], [['invoice_id' => 10, 'bank_ac' => 'ICICI']], $invBankLabels);
+checkBank($resolvedFromReceipt['label'] === 'ICICI' && $resolvedFromReceipt['explicit'] === false, 'Unset invoice bank_abbr must reflect linked receipt bank');
+checkBank(isValidConsultingBankForFirm($multiMap, 'INTEGREX COMPLIANCE TECH PRIVATE LIMITED', 'icici') === true, 'Bank validation must match case-insensitively');
 
 echo "PASS: multi-bank Master Creator validation/persistence, firm-scoped dropdown options, saved/legacy escaping, readonly access and no duplicate bank fields\n";

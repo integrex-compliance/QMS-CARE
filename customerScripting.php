@@ -165,6 +165,9 @@ $handlerList = $statement->fetchAll();
                     $('.invoiceEditServiceId').val(data[0]['service_id'] || '');
                     $('.invoiceEditFirmId').val(data[0]['firm_id']);
                     $('.invoiceconsultingFirmName').val(data[0]['firm_name']);
+                    if (window.populateInvoiceBankSelect) {
+                        window.populateInvoiceBankSelect('#invoiceEditBankAbbr', data[0]['firm_id'], data[0]['bank_abbr'] || '');
+                    }
                     $('.invoiceDtEdit').val(moment(data[0]['invoice_date']).format('DD.MM.YYYY'));
                     $('.netPriceEdit').val(data[0]['net_price']);
                     $('.serviceTaxEdit').val(data[0]['service_tax']);
@@ -1293,6 +1296,12 @@ if (data[0]['tax_type'] === "CGST_SGST") {
         $(document).on('change', '.depositDate, .consultingDepositDate, .bankAcccountNo, .consultingBankAcccountNo, .contractDetails, .consultingContractDetails, .chequeDetails, .consultingChequeDetails', function () {
             var rowId = $(this).attr('data-row-id') || $(this).closest('tr').find('[data-row-id]').first().attr('data-row-id');
             if ($(this).hasClass('consultingDepositDate')) recalcServicePayment(rowId);
+            if ($(this).hasClass('consultingBankAcccountNo')) {
+                var selectedBankVal = $.trim($(this).val() || '');
+                if (selectedBankVal !== '') {
+                    $('#service-payment-system-' + rowId + ' .inv-data-row .invoice-firm-name[data-explicit-bank="0"]').text(selectedBankVal);
+                }
+            }
             autoSaveService(rowId, 100);
         });
 

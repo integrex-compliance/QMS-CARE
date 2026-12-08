@@ -35,11 +35,18 @@ $statement = $db->prepare($certs);
 $statement->execute();
 $certList = $statement->fetchAll();
 
+require_once __DIR__ . '/payment_schema.php';
 //    consulting firms
 $consultingFirm = "SELECT * FROM consulting_firm";
 $statement = $db->prepare($consultingFirm);
 $statement->execute();
 $firmList = $statement->fetchAll();
+$modalFirmBankMapByName = loadConsultingFirmBankOptionsMap($db);
+$modalFirmBankOptionsById = [];
+foreach ($firmList as $mf) {
+    $mfId = (string)($mf['consulting_firm_id'] ?? '');
+    if ($mfId !== '') $modalFirmBankOptionsById[$mfId] = resolveFirmBankOptions($modalFirmBankMapByName, $mf['firm_name'] ?? '');
+}
 
 //    consultants
 $consultant = "SELECT * from consultant";
@@ -261,6 +268,14 @@ $listOfUsers = $statement->fetchAll();
                             </div>
                         </div>
                     </div>
+                    <div class="row">
+                        <div class="col-sm-6 form-group float-label-control">
+                            <label>Bank Account</label>
+                            <select class="form-control invoiceBankAbbr" id="invoiceBankAbbr" name="invoiceBankAbbr">
+                                <option value="">Default Bank</option>
+                            </select>
+                        </div>
+                    </div>
 
                     <div class="row">
                         <div class="col-sm-12" style="margin-bottom:5px; background: #428bca;">
@@ -363,6 +378,14 @@ $listOfUsers = $statement->fetchAll();
               <div id="invEditDateError" style="display: none">
                 <small><span id="invEditDateErrorMsg" style="color: #c9513c; font-style: italic;"></span></small>
               </div>
+            </div>
+          </div>
+          <div class="row">
+            <div class="col-sm-6 form-group float-label-control">
+              <label>Bank Account</label>
+              <select class="form-control invoiceEditBankAbbr" id="invoiceEditBankAbbr" name="invoiceEditBankAbbr">
+                <option value="">Default Bank</option>
+              </select>
             </div>
           </div>
 
@@ -3358,9 +3381,34 @@ $('body').on('change', 'input[name="taxTypeEdit"]', function () {
             }
         });
 
+        window.modalFirmBankOptionsById = <?php echo json_encode($modalFirmBankOptionsById ?? [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+        window.populateInvoiceBankSelect = function (selector, firmId, selectedAbbr) {
+            var $sel = $(selector);
+            if (!$sel.length) return;
+            var opts = (window.modalFirmBankOptionsById && window.modalFirmBankOptionsById[String(firmId || '')]) || [];
+            $sel.empty().append('<option value="">Default Bank</option>');
+            var target = $.trim(selectedAbbr || '').toLowerCase();
+            var matched = false;
+            for (var i = 0; i < opts.length; i++) {
+                var val = String(opts[i].value || '');
+                var lbl = String(opts[i].label || val);
+                var $opt = $('<option>').val(val).text(lbl);
+                if (target && val.toLowerCase() === target) {
+                    $opt.prop('selected', true);
+                    matched = true;
+                }
+                $sel.append($opt);
+            }
+            if (!target && opts.length) {
+                $sel.find('option').eq(1).prop('selected', true);
+            } else if (target && !matched) {
+                $sel.append($('<option>').val(selectedAbbr).text(selectedAbbr).prop('selected', true));
+            }
+        };
         $('.invoiceconsultingFirmName').change(function () {
             var frmid = $('.invoiceconsultingFirmName').val();
             $('.consultingFirmId').val(frmid);
+            window.populateInvoiceBankSelect('#invoiceBankAbbr', frmid, '');
 //            alert  $('.consultingFirmId').val(frmid);
             $.ajax({
                 url: "autoSearch.php",

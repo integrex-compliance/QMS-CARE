@@ -265,6 +265,9 @@
                     $('.invoiceEditCustomerId').val(data[0]['customer_id']);
                     $('.invoiceEditFirmId').val(data[0]['firm_id']);
                     $('.invoiceconsultingFirmName').val(data[0]['firm_name']);
+                    if (window.populateInvoiceBankSelect) {
+                        window.populateInvoiceBankSelect('#invoiceEditBankAbbr', data[0]['firm_id'], data[0]['bank_abbr'] || '');
+                    }
                     $('.invoiceDtEdit').val(moment(data[0]['invoice_date']).format('DD.MM.YYYY'));
                     $('.netPriceEdit').val(data[0]['net_price']);
                     $('.serviceTaxEdit').val(data[0]['service_tax']);
