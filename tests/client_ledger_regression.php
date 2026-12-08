@@ -74,4 +74,15 @@ $db->exec("INSERT INTO consulting VALUES (1, 100, 20, 'N'), (2, 9999, 9999, 'N')
 $db->exec("INSERT INTO certification_body VALUES (1, 50, 10, 'N')");
 $scoped = loadClientLedger($db, 60, []);
 ledgerCheck($scoped['totals']['amount'] === 10000 && $scoped['totals']['received'] === 2000 && $scoped['external_totals']['received'] === 1000, 'Queries must isolate the client and exclude deleted rows/services');
+
+// Verify rendered summary view shows overall client totals across all services for TDS, Short Settle, and Bad Debts.
+$clientLedger = $ledger;
+$customer = ['company_name' => 'Multi Service Client'];
+ob_start();
+include __DIR__ . '/../include/client_ledger_view.php';
+$ledgerHtml = ob_get_clean();
+ledgerCheck(strpos($ledgerHtml, 'TDS DEDUCTED') !== false && strpos($ledgerHtml, '150.00') !== false, 'Consultancy summary must display total TDS deducted across all services');
+ledgerCheck(strpos($ledgerHtml, 'SHORT SETTLE') !== false && strpos($ledgerHtml, '20.00') !== false, 'Consultancy summary must display total Short Settle across all services');
+ledgerCheck(strpos($ledgerHtml, 'BAD DEBTS') !== false && strpos($ledgerHtml, '30.00') !== false, 'Consultancy summary must display total Bad Debts across all services');
+
 echo "PASS: ledger totals, receipt types, adjustments, invoice deduplication, advances, running balances, empty/incomplete data and SQL scoping\n";

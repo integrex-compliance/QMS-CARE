@@ -92,7 +92,6 @@ usort($ledgerServiceRows, function ($a, $b) {
 
     <section class="ledger-summary" aria-label="Payment summary">
         <?php
-        $invoiceAdjustments = $ledgerTotals['tds'] + $ledgerTotals['short'] + $ledgerTotals['loss'];
         $consultDueClass = $ledgerTotals['pending'] > 0 ? 'is-red' : 'is-dark';
         $consultExceedClass = $ledgerTotals['advance'] > 0 ? 'is-green' : 'is-dark';
         $extDueClass = $ledgerExternal['pending'] > 0 ? 'is-red' : 'is-dark';
@@ -107,7 +106,7 @@ usort($ledgerServiceRows, function ($a, $b) {
                 </span>
                 <span class="ledger-header-pill">Consultancy Summary</span>
             </div>
-            <div class="ledger-strip-grid ledger-strip-4">
+            <div class="ledger-strip-grid ledger-strip-7">
                 <div class="ledger-strip-cell">
                     <div class="ledger-strip-label"><i class="fa fa-file-text-o is-blue" aria-hidden="true"></i> INVOICE TOTAL</div>
                     <div class="ledger-strip-value is-dark"><?php echo $ledgerMoney($ledgerTotals['invoiced']); ?></div>
@@ -115,6 +114,18 @@ usort($ledgerServiceRows, function ($a, $b) {
                 <div class="ledger-strip-cell">
                     <div class="ledger-strip-label"><i class="fa fa-check-circle is-green" aria-hidden="true"></i> PAYMENT RECEIVED</div>
                     <div class="ledger-strip-value is-green"><?php echo $ledgerMoney($ledgerTotals['received']); ?></div>
+                </div>
+                <div class="ledger-strip-cell">
+                    <div class="ledger-strip-label"><i class="fa fa-percent <?php echo $ledgerTotals['tds'] > 0 ? 'is-amber' : 'is-muted'; ?>" aria-hidden="true"></i> TDS DEDUCTED</div>
+                    <div class="ledger-strip-value <?php echo $ledgerTotals['tds'] > 0 ? 'is-amber' : 'is-dark'; ?>"><?php echo $ledgerMoney($ledgerTotals['tds']); ?></div>
+                </div>
+                <div class="ledger-strip-cell">
+                    <div class="ledger-strip-label"><i class="fa fa-minus-circle <?php echo $ledgerTotals['short'] > 0 ? 'is-purple' : 'is-muted'; ?>" aria-hidden="true"></i> SHORT SETTLE</div>
+                    <div class="ledger-strip-value <?php echo $ledgerTotals['short'] > 0 ? 'is-purple' : 'is-dark'; ?>"><?php echo $ledgerMoney($ledgerTotals['short']); ?></div>
+                </div>
+                <div class="ledger-strip-cell">
+                    <div class="ledger-strip-label"><i class="fa fa-ban <?php echo $ledgerTotals['loss'] > 0 ? 'is-red' : 'is-muted'; ?>" aria-hidden="true"></i> BAD DEBTS</div>
+                    <div class="ledger-strip-value <?php echo $ledgerTotals['loss'] > 0 ? 'is-red' : 'is-dark'; ?>"><?php echo $ledgerMoney($ledgerTotals['loss']); ?></div>
                 </div>
                 <div class="ledger-strip-cell">
                     <div class="ledger-strip-label"><i class="fa fa-exclamation-circle <?php echo $ledgerTotals['pending'] > 0 ? 'is-red' : 'is-muted'; ?>" aria-hidden="true"></i> DUE AMOUNT</div>
@@ -125,14 +136,6 @@ usort($ledgerServiceRows, function ($a, $b) {
                     <div class="ledger-strip-value <?php echo $consultExceedClass; ?>"><?php echo $ledgerMoney($ledgerTotals['advance']); ?></div>
                 </div>
             </div>
-            <?php if ($invoiceAdjustments > 0) { ?>
-                <div class="ledger-adj-note">
-                    <span>Adjustments applied:</span>
-                    <?php if ($ledgerTotals['tds'] > 0) { ?><span>TDS <strong><?php echo $ledgerMoney($ledgerTotals['tds']); ?></strong></span><?php } ?>
-                    <?php if ($ledgerTotals['short'] > 0) { ?><span>Short settlement <strong><?php echo $ledgerMoney($ledgerTotals['short']); ?></strong></span><?php } ?>
-                    <?php if ($ledgerTotals['loss'] > 0) { ?><span>Bad debt / loss <strong><?php echo $ledgerMoney($ledgerTotals['loss']); ?></strong></span><?php } ?>
-                </div>
-            <?php } ?>
         </div>
 
         <div class="ledger-consolidated-card is-external">
