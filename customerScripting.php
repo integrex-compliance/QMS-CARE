@@ -1215,7 +1215,6 @@ if (data[0]['tax_type'] === "CGST_SGST") {
                 var due = dueByInvoice[this.dataset.invoiceId];
                 $(this).find('.invoice-due').text((due < 0 ? 'Excess ₹' : 'Due ₹') + formatCurr(Math.abs(due) / 100));
             });
-            $card.find('.val-decided-total').text(formatCurr(decidedCents / 100));
             $card.find('.val-received-total').text(formatCurr(rcvTotal));
             $card.find('.val-tds-total').text(formatCurr(tdsTotal));
             $card.find('.val-short-total').text(formatCurr(shortTotal));

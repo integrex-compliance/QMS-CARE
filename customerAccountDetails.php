@@ -1436,7 +1436,6 @@
 
                                                 <!-- Payment Footer Chips Matching Image 2 -->
                                                 <div class="payment-footer-chips-row" style="display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 4px; padding-top: 4px; border-top: 1px dashed #e2e8f0; font-size: 10.5px;">
-                                                    <span class="chip-item">AMOUNT DECIDED: &#8377;<span class="val-decided-total"><?php echo number_format($consultTotalDecided, 2); ?></span></span>
                                                     <span class="chip-item chip-received" style="color: #059669; font-weight: 700;">
                                                         RECEIVED TOTAL: ₹<span class="val-received-total"><?php echo number_format($consultTotalReceived, 2); ?></span>
                                                     </span>
