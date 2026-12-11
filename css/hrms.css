@@ -73,3 +73,63 @@ html.theme-dark .hrms-search input,html.theme-dark .hrms-viewer-panel select{bac
 html.theme-dark .hrms-viewer-panel option{background:#172538}
 @media(max-width:1050px){.hrms-content{padding:22px}.hrms-access-layout{grid-template-columns:1fr}.hrms-days{grid-template-columns:repeat(4,1fr)}.hrms-policy>.hrms-tag{display:none}}
 @media(max-width:600px){.hrms-content{padding:16px 12px}.hrms-heading{align-items:flex-start;flex-direction:column;gap:12px}.hrms-card{padding:17px}.hrms-section-heading{gap:10px}.hrms-section-heading>.hrms-tag{display:none}.hrms-days{grid-template-columns:repeat(2,1fr)}.hrms-day span{padding:12px;flex-direction:row;justify-content:center}.hrms-form-footer{flex-direction:column;align-items:stretch}.hrms-button{width:100%}.hrms-policy{align-items:flex-start}.hrms-list-actions span{width:100%;margin-left:0}.hrms-user-row{padding:12px 9px;gap:9px}}
+
+/* --- Accounting-Style HRMS Tabs & Payroll Register --- */
+.hrms-tabs-bar{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:6px;margin-bottom:22px;box-shadow:0 2px 8px rgba(15,23,42,.03);flex-wrap:wrap}
+.hrms-tab-btn{display:inline-flex;align-items:center;gap:8px;border:0;background:transparent;color:#475569;font-size:13px;font-weight:600;padding:10px 18px;border-radius:8px;cursor:pointer;transition:all .15s ease}
+.hrms-tab-btn:hover{background:#f1f5f9;color:#0f172a}
+.hrms-tab-btn.is-active{background:linear-gradient(135deg,#193f65 0%,#1d4ed8 100%);color:#fff;box-shadow:0 3px 10px rgba(29,78,216,.24)}
+.hrms-tab-badge{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(15,23,42,.08);color:#334155}
+.hrms-tab-btn.is-active .hrms-tab-badge{background:rgba(255,255,255,.22);color:#fff}
+.hrms-tab-pane{display:none}
+.hrms-tab-pane.is-active{display:block}
+
+.hrms-toolbar-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;margin-bottom:18px}
+.hrms-month-bar{display:inline-flex;align-items:center;gap:8px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:4px 6px}
+.hrms-month-nav-btn{border:1px solid #cbd5e1;background:#fff;color:#1e293b;border-radius:7px;padding:6px 12px;font-size:12px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+.hrms-month-nav-btn:hover{background:#eff6ff;border-color:#3b82f6;color:#1d4ed8}
+.hrms-month-current-label{font-size:13.5px;font-weight:800;color:#0f172a;padding:0 10px;min-width:140px;text-align:center}
+.hrms-toolbar-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.hrms-search-compact{min-width:240px;background:#fff}
+
+.hrms-kpi-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:20px}
+.hrms-kpi-card{background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:15px 16px;position:relative}
+.hrms-kpi-card.is-primary{background:linear-gradient(135deg,#ecfdf5 0%,#d1fae5 100%);border-color:#6ee7b7}
+.hrms-kpi-card.is-incentive{background:linear-gradient(135deg,#eff6ff 0%,#dbeafe 100%);border-color:#93c5fd}
+.hrms-kpi-card.is-penalty{background:#fef2f2;border-color:#fecaca}
+.hrms-kpi-label{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#64748b;margin-bottom:6px;display:flex;align-items:center;gap:6px}
+.hrms-kpi-value{font-size:21px;font-weight:800;color:#0f172a;font-variant-numeric:tabular-nums}
+.hrms-kpi-card.is-primary .hrms-kpi-value{color:#065f46}
+.hrms-kpi-card.is-incentive .hrms-kpi-value{color:#1e40af}
+.hrms-kpi-card.is-penalty .hrms-kpi-value{color:#b91c1c}
+.hrms-kpi-sub{font-size:11.5px;color:#64748b;margin-top:4px;font-weight:500}
+
+.hrms-ledger-wrap{border:1px solid #cbd5e1;border-radius:10px;overflow-x:auto;background:#fff}
+.hrms-ledger-table{width:100%;border-collapse:collapse;font-size:12.5px;margin:0}
+.hrms-ledger-table thead th{background:#0f172a;color:#f8fafc;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;padding:11px 10px;white-space:nowrap;border-bottom:2px solid #1e293b}
+.hrms-ledger-table tbody td{padding:10px;border-bottom:1px solid #e2e8f0;vertical-align:middle;font-variant-numeric:tabular-nums}
+.hrms-ledger-table tbody tr:hover{background:#f8fafc}
+.hrms-ledger-table tfoot td{background:#f1f5f9;font-weight:800;color:#0f172a;padding:11px 10px;border-top:2px solid #94a3b8;font-variant-numeric:tabular-nums;white-space:nowrap}
+.hrms-num{text-align:right;white-space:nowrap}
+.hrms-ctr{text-align:center;white-space:nowrap}
+.hrms-emp-cell strong{display:block;font-size:13px;color:#0f172a}
+.hrms-emp-cell small{display:block;font-size:11px;color:#64748b;margin-top:2px}
+.hrms-pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap}
+.hrms-pill-ok{background:#dcfce7;color:#166534}
+.hrms-pill-warn{background:#fef3c7;color:#92400e}
+.hrms-pill-bad{background:#fee2e2;color:#991b1b}
+.hrms-pill-muted{background:#f1f5f9;color:#475569}
+
+.hrms-holiday-form{display:grid;grid-template-columns:190px 1fr auto;gap:12px;align-items:end;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px;margin-bottom:18px}
+.hrms-holiday-form label{display:block;font-size:11px;font-weight:700;color:#475569;text-transform:uppercase;margin-bottom:5px}
+.hrms-holiday-form .form-control{height:38px;border-radius:8px;font-size:13px}
+@media(max-width:700px){.hrms-holiday-form{grid-template-columns:1fr}}
+
+html.theme-dark .hrms-tabs-bar,html.theme-dark .hrms-ledger-wrap,html.theme-dark .hrms-kpi-card{background:#172538;border-color:#314259}
+html.theme-dark .hrms-tab-btn{color:#cbd5e1}
+html.theme-dark .hrms-tab-btn:hover{background:#1c2e44;color:#fff}
+html.theme-dark .hrms-month-bar,html.theme-dark .hrms-holiday-form{background:#1c2e44;border-color:#344c66}
+html.theme-dark .hrms-month-current-label,html.theme-dark .hrms-kpi-value,html.theme-dark .hrms-emp-cell strong{color:#e2e8f0}
+html.theme-dark .hrms-ledger-table tbody td{border-color:#314259;color:#dce7f4}
+html.theme-dark .hrms-ledger-table tbody tr:hover{background:#1c2e44}
+html.theme-dark .hrms-ledger-table tfoot td{background:#1e293b;color:#f8fafc}

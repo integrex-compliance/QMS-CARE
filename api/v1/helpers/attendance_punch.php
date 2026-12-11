@@ -2,6 +2,9 @@
 function processAttendancePunch(PDO $db, string $purpose): void {
     date_default_timezone_set('Asia/Kolkata');
     $user = requireAuth($db);
+    if ($purpose === 'punch_in' && date('H:i:s') >= '14:00:00') {
+        throw new AttendanceRejected('No check in after 2 PM.', 422);
+    }
     $uid = (int)$user['user_id'];
     $sys = $user['system_code'];
     $challenge = consumeAttendanceChallenge($db, $user, $purpose, $_POST['challenge_id'] ?? null);
@@ -44,7 +47,7 @@ function processAttendancePunch(PDO $db, string $purpose): void {
         // Photo is only readable through an authenticated endpoint.
         $photoUrl = 'attendance/selfie.php?evidence_id=' . $evidenceId;
         if ($purpose === 'punch_in') {
-            $status = $time <= '09:45:00' ? 'present' : ($time <= '11:00:00' ? 'late' : 'halfday');
+            $status = $time < '09:46:00' ? 'present' : ($time <= '11:00:00' ? 'late' : 'halfday');
             $label = ['present' => 'Present', 'late' => 'Late Login', 'halfday' => 'Half Day'][$status];
             $params = [$time, $status, $photoUrl, $verified['similarity_score'], $location['latitude'],
                 $location['longitude'], $location['address'], 'Photo and GPS checked'];

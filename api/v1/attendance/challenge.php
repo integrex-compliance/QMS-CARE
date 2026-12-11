@@ -3,10 +3,14 @@ require_once __DIR__ . '/../helpers/auth_middleware.php';
 require_once __DIR__ . '/../helpers/attendance_security.php';
 
 attendanceEndpoint(function () use ($db) {
+    date_default_timezone_set('Asia/Kolkata');
     $user = requireAuth($db);
     attendanceConfig();
     $purpose = getJsonInput()['purpose'] ?? '';
     if (!in_array($purpose, ['enroll', 'punch_in', 'punch_out'], true)) throw new AttendanceRejected('Invalid verification purpose.');
+    if ($purpose === 'punch_in' && date('H:i:s') >= '14:00:00') {
+        throw new AttendanceRejected('No check in after 2 PM.', 422);
+    }
     $stmt = $db->prepare('SELECT COUNT(*) FROM aitf_attendance_challenges WHERE token_id = ? AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 10 MINUTE)');
     $stmt->execute([$user['token_id']]);
     if ((int)$stmt->fetchColumn() >= 15) throw new AttendanceRejected('Too many attempts. Please wait a few minutes.', 429);

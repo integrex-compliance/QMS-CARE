@@ -85,9 +85,14 @@ error_reporting(E_ALL);
         || (class_exists('Utitlity') && Utitlity::checkForConsultant());
 
     // Only Admin, Main Admin, Finance can add/edit profile sections from here
+    require_once __DIR__ . '/include/payroll.php';
     $userRoleCleanNorm = strtolower(str_replace([' ', '_', '-'], '', (string)$actualLoggedInRole));
+    $canSeeSwitcherRoles = $isMainAdmin
+        || $userRoleCleanNorm === 'admin'
+        || (class_exists('Utitlity') && Utitlity::checkForUserAdmin());
     $canEditProfileSections = in_array($userRoleCleanNorm, ['mainadmin', 'admin', 'finance', 'topmgmt', 'topmanagement', 'director'], true)
         || (class_exists('Utitlity') && (Utitlity::checkForMainAdmin() || Utitlity::checkForUserAdmin()));
+    $canViewPayrollSections = payroll_is_authorized_role($actualLoggedInRole);
 
     // 3. Fetch all system users for Management Switcher
     if (!function_exists('aitf_get_all_system_users')) {
@@ -3698,9 +3703,11 @@ error_reporting(E_ALL);
                             <div style="font-size: 13.5px; font-weight: 700; color: #1e3a8a; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                                 <span>Viewing Dashboard of:</span>
                                 <span style="color: #1d4ed8; font-weight: 800; font-size: 14.5px;"><?php echo htmlspecialchars($userName); ?></span>
+                                <?php if ($canSeeSwitcherRoles): ?>
                                 <span style="display: inline-block; background: #2563eb; color: #fff; font-size: 11px; padding: 2px 8px; border-radius: 12px; font-weight: 700; letter-spacing: 0.3px;">
                                     <i class="fa fa-shield"></i> <?php echo htmlspecialchars($userRole); ?>
                                 </span>
+                                <?php endif; ?>
                             </div>
                             <div style="font-size: 11.5px; color: #475569; margin-top: 2px;">
                                 You are viewing the dashboard of <strong><?php echo htmlspecialchars($userName); ?></strong>.
@@ -3760,7 +3767,7 @@ error_reporting(E_ALL);
                                             $isSel = ($isViewingOther && ($currentViewKey === $suKey || $currentViewKey === ('user_' . $su['user_id']) || $currentViewKey === (string)$su['user_id']));
                                         ?>
                                         <option value="<?php echo htmlspecialchars($suKey); ?>" <?php echo $isSel ? 'selected' : ''; ?>>
-                                            <?php echo htmlspecialchars($su['clean_name']); ?> (<?php echo htmlspecialchars(isset($su['role']) ? $su['role'] : 'User'); ?>)
+                                            <?php echo htmlspecialchars($su['clean_name']); ?><?php if ($canSeeSwitcherRoles): ?> (<?php echo htmlspecialchars(isset($su['role']) && $su['role'] !== '' ? $su['role'] : 'User'); ?>)<?php endif; ?>
                                         </option>
                                         <?php endforeach; ?>
                                     <?php endif; ?>
@@ -3846,17 +3853,22 @@ error_reporting(E_ALL);
                                                     $suInitial = aitf_safe_strtoupper(aitf_safe_substr($cleanName, 0, 2));
                                                 }
                                             ?>
-                                            <a href="myDashboard.php?view_user=<?php echo urlencode($suKey); ?>" class="dash-mobile-user-item <?php echo $isSel ? 'is-selected' : ''; ?>" data-name="<?php echo htmlspecialchars(strtolower($cleanName . ' ' . $suEmail . ' ' . $suRole)); ?>">
+                                            <a href="myDashboard.php?view_user=<?php echo urlencode($suKey); ?>" class="dash-mobile-user-item <?php echo $isSel ? 'is-selected' : ''; ?>" data-name="<?php echo htmlspecialchars(strtolower(trim($cleanName . ' ' . $suEmail . ($canSeeSwitcherRoles ? ' ' . $suRole : '')))); ?>">
                                                 <div class="mobile-item-profile">
                                                     <div class="mobile-item-avatar">
                                                         <?php echo htmlspecialchars($suInitial); ?>
                                                     </div>
                                                     <div class="mobile-item-details">
                                                         <div class="mobile-item-name"><?php echo htmlspecialchars($cleanName); ?></div>
+                                                        <?php if ($canSeeSwitcherRoles || !empty($suEmail)): ?>
                                                         <div class="mobile-item-sub">
-                                                            <span style="font-weight:600; color:#2563eb;"><?php echo htmlspecialchars($suRole ?: 'Staff'); ?></span>
-                                                            <?php if (!empty($suEmail)): ?> &bull; <?php echo htmlspecialchars($suEmail); ?><?php endif; ?>
+                                                            <?php if ($canSeeSwitcherRoles): ?>
+                                                                <span style="font-weight:600; color:#2563eb;"><?php echo htmlspecialchars($suRole ?: 'Staff'); ?></span>
+                                                                <?php if (!empty($suEmail)): ?> &bull; <?php endif; ?>
+                                                            <?php endif; ?>
+                                                            <?php if (!empty($suEmail)): ?><?php echo htmlspecialchars($suEmail); ?><?php endif; ?>
                                                         </div>
+                                                        <?php endif; ?>
                                                     </div>
                                                 </div>
                                                 <?php if ($isSel): ?>
@@ -4229,6 +4241,9 @@ error_reporting(E_ALL);
                                     </div>
                                 </div>
                             </div>
+                            <?php if (!empty($canViewPayrollSections)): ?>
+                                <?php include __DIR__ . '/include/profile_payroll_component.php'; ?>
+                            <?php endif; ?>
                         </div>
                     </div>
                     <!-- 2. Attendance Tab Pane -->

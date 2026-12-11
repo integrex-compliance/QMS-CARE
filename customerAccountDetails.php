@@ -6,6 +6,7 @@
     require_once __DIR__ . '/legacy_invoice_reconciliation.php';
     require_once __DIR__ . '/service_payment_mapping.php';
     require_once __DIR__ . '/include/bad_debts_helper.php';
+    require_once __DIR__ . '/include/client_visits.php';
     $canAccessBadDebts = aitf_can_mark_bad_debts();
     $canManageBadDebts = aitf_can_manage_bad_debts();
     try {
@@ -654,6 +655,8 @@
 
             $currentFlowSection = null;
             $renderedMilestoneGroups = [];
+            $clientVisitsData = fetchClientVisitsGrouped($db, (int)($_GET['customerid'] ?? 0));
+            $customerLevelVisitsAdded = false;
 
             foreach ($services as $service1) {
                 $serviceIndex = $serviceNo;
@@ -1026,6 +1029,48 @@
                                     </div>
                                 </div>
                             <?php } ?>
+                            <?php
+                            $serviceVisits = $clientVisitsData['by_service'][(int)$serviceId] ?? [];
+                            if (!$customerLevelVisitsAdded && !empty($clientVisitsData['customer_level'])) {
+                                $serviceVisits = array_merge($serviceVisits, $clientVisitsData['customer_level']);
+                                $customerLevelVisitsAdded = true;
+                            }
+                            $serviceVisitCount = count($serviceVisits);
+                            $runningMonthDt = new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata'));
+                            $runningMonthYm = $runningMonthDt->format('Y-m');
+                            $runningMonthLabel = $runningMonthDt->format('F Y');
+                            $thisMonthVisits = array_values(array_filter($serviceVisits, function ($v) use ($runningMonthYm) {
+                                return substr((string)($v['raw_date'] ?? ''), 0, 7) === $runningMonthYm;
+                            }));
+                            $thisMonthVisitCount = count($thisMonthVisits);
+                            $serviceTitleForVisits = trim(($flowByService[$serviceId]['service_name'] ?? 'Service') . ' ' . ($service1['service_type'] ?? ''));
+                            ?>
+                            <div class="col-xs-2 form-group total-visit-group" style="margin-bottom:4px;">
+                                <button type="button"
+                                        class="total-visit-box service-flow-visit-btn<?php echo $serviceVisitCount > 0 ? ' has-visits' : ''; ?>"
+                                        data-service-name="<?php echo htmlspecialchars($serviceTitleForVisits, ENT_QUOTES, 'UTF-8'); ?>"
+                                        data-visit-scope="Overall Total Visits"
+                                        data-visits="<?php echo htmlspecialchars(json_encode($serviceVisits, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), ENT_QUOTES, 'UTF-8'); ?>"
+                                        title="Click to view overall visit history">
+                                    <i class="fa fa-map-marker total-visit-icon" aria-hidden="true"></i>
+                                    <span class="total-visit-label">Total Visit</span>
+                                    <span class="total-visit-sep">-</span>
+                                    <strong class="total-visit-count"><?php echo $serviceVisitCount; ?></strong>
+                                </button>
+                            </div>
+                            <div class="col-xs-2 form-group total-visit-group" style="margin-bottom:4px;">
+                                <button type="button"
+                                        class="total-visit-box this-month-visit-box service-flow-visit-btn<?php echo $thisMonthVisitCount > 0 ? ' has-visits' : ''; ?>"
+                                        data-service-name="<?php echo htmlspecialchars($serviceTitleForVisits, ENT_QUOTES, 'UTF-8'); ?>"
+                                        data-visit-scope="This Month (<?php echo htmlspecialchars($runningMonthLabel, ENT_QUOTES, 'UTF-8'); ?>)"
+                                        data-visits="<?php echo htmlspecialchars(json_encode($thisMonthVisits, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), ENT_QUOTES, 'UTF-8'); ?>"
+                                        title="Click to view visits for <?php echo htmlspecialchars($runningMonthLabel, ENT_QUOTES, 'UTF-8'); ?>">
+                                    <i class="fa fa-calendar-check-o total-visit-icon" aria-hidden="true"></i>
+                                    <span class="total-visit-label">This Month Visit</span>
+                                    <span class="total-visit-sep">-</span>
+                                    <strong class="total-visit-count"><?php echo $thisMonthVisitCount; ?></strong>
+                                </button>
+                            </div>
                             <input type="hidden" class="customer_id" data-row-id="<?php echo $serviceId; ?>" id="customer_id" name="customer_id" value="<?php echo htmlspecialchars($_GET['customerid']); ?>" />
                         </div>
 
@@ -1701,6 +1746,29 @@
             ?>
             <p class="service-flow-empty"<?php echo $milestoneGroups ? ' style="display:none"' : ''; ?>>Select a service to create its section and individual dates.</p>
         <?php } ?>
+    </div>
+</div>
+
+<!-- Service Visit History Modal -->
+<div class="modal fade" id="serviceVisitHistoryModal" tabindex="-1" role="dialog" aria-labelledby="serviceVisitHistoryModalTitle" aria-hidden="true">
+    <div class="modal-dialog" role="document" style="max-width: 680px; margin-top: 60px;">
+        <div class="modal-content" style="border-radius: 10px; overflow: hidden; border: 1px solid #cbd5e1; box-shadow: 0 12px 28px rgba(15, 23, 42, 0.2);">
+            <div class="modal-header" style="background: linear-gradient(135deg, #0d4d8b, #1d4ed8); color: #ffffff; padding: 14px 18px;">
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close" style="color: #ffffff; opacity: 0.9; font-size: 22px;">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+                <h4 class="modal-title" id="serviceVisitHistoryModalTitle" style="font-weight: 700; font-size: 15px; margin: 0;">
+                    <i class="fa fa-map-marker"></i> Visit History
+                </h4>
+            </div>
+            <div class="modal-body" style="padding: 18px; background: #ffffff;">
+                <div id="serviceVisitHistorySubtitle" style="font-size: 12.5px; color: #475569; margin-bottom: 12px; font-weight: 600;"></div>
+                <div id="serviceVisitHistoryBody"></div>
+            </div>
+            <div class="modal-footer" style="padding: 10px 18px; background: #f8fafc; border-top: 1px solid #e2e8f0;">
+                <button type="button" class="btn btn-default" data-dismiss="modal" style="font-size: 12.5px; font-weight: 600;">Close</button>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -2639,23 +2707,26 @@ body, #page-content-wrapper {
         width: auto !important;
         min-width: 0 !important;
     }
-    .servicebox-data .service-detail-row > .cert-given-group {
+    .servicebox-data .service-detail-row > .cert-given-group,
+    .servicebox-data .service-detail-row > .total-visit-group {
         flex: 0 0 auto !important;
         width: auto !important;
-        min-width: 145px !important;
+        min-width: 132px !important;
     }
 }
 @media (max-width: 991px) {
     .servicebox-data .service-detail-row > .col-xs-3,
     .servicebox-data .service-detail-row > .col-xs-2,
-    .servicebox-data .service-detail-row > .cert-given-group {
+    .servicebox-data .service-detail-row > .cert-given-group,
+    .servicebox-data .service-detail-row > .total-visit-group {
         flex: 1 1 210px !important;
         width: auto !important;
         min-width: 0 !important;
     }
 }
 .servicebox-data .float-label-control,
-.servicebox-data .cert-given-group {
+.servicebox-data .cert-given-group,
+.servicebox-data .total-visit-group {
     margin-bottom: 6px !important;
     position: relative !important;
 }
@@ -2807,6 +2878,65 @@ body, #page-content-wrapper {
 .cert-given-box span {
     line-height: 25px !important;
     white-space: nowrap !important;
+}
+
+/* Total Visit Compact Field Button */
+.total-visit-box {
+    display: flex !important;
+    align-items: center !important;
+    gap: 5px !important;
+    height: 28px !important;
+    min-height: 28px !important;
+    max-height: 28px !important;
+    padding: 0 9px !important;
+    background: #ffffff !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 4px !important;
+    cursor: pointer !important;
+    font-size: 11px !important;
+    color: #64748b !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+    transition: all 0.15s ease !important;
+    white-space: nowrap !important;
+}
+.total-visit-box:hover {
+    background: #eff6ff !important;
+    border-color: #3b82f6 !important;
+}
+.total-visit-box.has-visits {
+    background: #eff6ff !important;
+    border-color: #93c5fd !important;
+}
+.total-visit-icon {
+    color: #1d4ed8 !important;
+    font-size: 12px !important;
+}
+.total-visit-label {
+    font-weight: 600 !important;
+    color: #64748b !important;
+}
+.total-visit-sep {
+    color: #94a3b8 !important;
+}
+.total-visit-count {
+    font-size: 11.5px !important;
+    font-weight: 800 !important;
+    color: #0f172a !important;
+    margin-left: 1px !important;
+}
+.total-visit-box.has-visits .total-visit-count {
+    color: #1d4ed8 !important;
+}
+.this-month-visit-box .total-visit-icon {
+    color: #059669 !important;
+}
+.this-month-visit-box.has-visits {
+    background: #ecfdf5 !important;
+    border-color: #6ee7b7 !important;
+}
+.this-month-visit-box.has-visits .total-visit-count {
+    color: #047857 !important;
 }
 
 /* Contract Details & Scan Attachment Bar (Single-Line Compact) */

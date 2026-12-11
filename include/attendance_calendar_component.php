@@ -22,8 +22,10 @@ if (!isset($targetAttendanceRole)) {
     $targetAttendanceRole = isset($targetDashboardRole) ? $targetDashboardRole : (isset($userRole) ? $userRole : (isset($_SESSION['role']) ? $_SESSION['role'] : 'Staff'));
 }
 require_once __DIR__ . '/hrms.php';
+require_once __DIR__ . '/../api/v1/helpers/incomplete_attendance.php';
 $attendanceWeekoffDay = hrms_weekoff_day($db);
 $attendanceDayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+$canResolveIncompleteWeb = canResolveIncompleteAttendance($_SESSION['role'] ?? '');
 ?>
 
 <!-- Clean White Theme - Attendance Calendar Styles -->
@@ -178,6 +180,8 @@ $attendanceDayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', '
 .att-dot-late { background: #d97706; }
 .att-dot-halfday { background: #ea580c; }
 .att-dot-leave { background: #7c3aed; }
+.att-dot-incomplete { background: #e11d48; }
+.att-dot-absent { background: #991b1b; }
 .att-dot-weekend { background: #94a3b8; }
 .att-dot-today { background: #2563eb; }
 
@@ -374,6 +378,37 @@ $attendanceDayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', '
     color: #6b21a8;
     border: 1px solid #e9d5ff;
 }
+.att-pill-incomplete {
+    background: #fff1f2;
+    color: #be123c;
+    border: 1px solid #fecdd3;
+}
+.att-pill-absent {
+    background: #fef2f2;
+    color: #991b1b;
+    border: 1px solid #fca5a5;
+}
+.att-approval-subline {
+    display: block;
+    margin-top: 3px;
+    font-size: 9.5px;
+    font-weight: 600;
+    color: #1d4ed8;
+    text-decoration: underline;
+    cursor: pointer;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.att-incomplete-subline {
+    display: block;
+    margin-top: 2px;
+    font-size: 9px;
+    font-weight: 500;
+    color: #be123c;
+    line-height: 1.15;
+}
 
 /* 4. Text-Based Attendance Summary (Refined, Highly Readable & Elegant) */
 .att-text-summary-section {
@@ -446,6 +481,12 @@ $attendanceDayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', '
 .att-summary-item-line.line-leave {
     border-left-color: #7c3aed;
 }
+.att-summary-item-line.line-incomplete {
+    border-left-color: #e11d48;
+}
+.att-summary-item-line.line-absent {
+    border-left-color: #991b1b;
+}
 .att-summary-item-line.line-present {
     border-left-color: #10b981;
 }
@@ -475,6 +516,8 @@ $attendanceDayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', '
 .icon-late { background: #fef3c7; color: #b45309; }
 .icon-halfday { background: #ffedd5; color: #c2410c; }
 .icon-leave { background: #f3e8ff; color: #7c3aed; }
+.icon-incomplete { background: #ffe4e6; color: #be123c; }
+.icon-absent { background: #fee2e2; color: #991b1b; }
 .icon-present { background: #dcfce7; color: #15803d; }
 .icon-working { background: #eff6ff; color: #2563eb; }
 
@@ -495,6 +538,8 @@ $attendanceDayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', '
 .badge-late { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
 .badge-halfday { background: #ffedd5; color: #9a3412; border: 1px solid #fed7aa; }
 .badge-leave { background: #f3e8ff; color: #6b21a8; border: 1px solid #e9d5ff; }
+.badge-incomplete { background: #ffe4e6; color: #be123c; border: 1px solid #fecdd3; }
+.badge-absent { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
 .badge-present { background: #dcfce7; color: #166534; border: 1px solid #bbf7d0; }
 .badge-working { background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe; }
 
@@ -645,6 +690,12 @@ $attendanceDayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', '
             <span class="att-dot att-dot-leave"></span> Leave
         </div>
         <div class="att-legend-item">
+            <span class="att-dot att-dot-incomplete"></span> Incomplete Day
+        </div>
+        <div class="att-legend-item">
+            <span class="att-dot att-dot-absent"></span> Absent
+        </div>
+        <div class="att-legend-item">
             <span class="att-dot att-dot-weekend"></span> Weekoff (<?php echo $attendanceDayNames[$attendanceWeekoffDay]; ?>)
         </div>
         <div class="att-legend-item">
@@ -712,6 +763,30 @@ $attendanceDayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', '
                     <span class="att-count-badge badge-leave" id="sumLeaveCount">0</span>
                 </div>
                 <div class="att-line-details" id="sumLeaveDetails">
+                    <span class="att-empty-hint">None marked</span>
+                </div>
+            </div>
+
+            <!-- Incomplete Day Line -->
+            <div class="att-summary-item-line line-incomplete">
+                <div class="att-line-head">
+                    <span class="att-row-icon-wrap icon-incomplete"><i class="fa fa-exclamation-triangle"></i></span>
+                    <span class="att-line-label">Incomplete Day</span>
+                    <span class="att-count-badge badge-incomplete" id="sumIncompleteCount">0</span>
+                </div>
+                <div class="att-line-details" id="sumIncompleteDetails">
+                    <span class="att-empty-hint">None marked</span>
+                </div>
+            </div>
+
+            <!-- Absent Line -->
+            <div class="att-summary-item-line line-absent">
+                <div class="att-line-head">
+                    <span class="att-row-icon-wrap icon-absent"><i class="fa fa-times-circle"></i></span>
+                    <span class="att-line-label">Absent</span>
+                    <span class="att-count-badge badge-absent" id="sumAbsentCount">0</span>
+                </div>
+                <div class="att-line-details" id="sumAbsentDetails">
                     <span class="att-empty-hint">None marked</span>
                 </div>
             </div>
@@ -792,6 +867,26 @@ $attendanceDayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', '
                         <strong id="modalPunchNoteVal" style="color: #0f172a;">--</strong>
                     </div>
                 </div>
+                <div id="modalIncompleteAlert" style="display: none; margin-top: 12px; background: #fff1f2; border: 1px solid #fecdd3; border-radius: 8px; padding: 12px;">
+                    <div style="font-size: 12.5px; font-weight: 700; color: #be123c;">
+                        <i class="fa fa-exclamation-triangle"></i> Incomplete day (due to no punch out of the day)
+                    </div>
+                    <?php if ($canResolveIncompleteWeb): ?>
+                    <div id="modalIncompleteActions" style="margin-top: 10px; padding-top: 10px; border-top: 1px dashed #fda4af;">
+                        <div style="font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 6px;">Update status (Management / Finance):</div>
+                        <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+                            <button type="button" class="btn btn-xs att-resolve-incomplete-btn" data-status="halfday" style="background: #ea580c; color: #fff; font-weight: 700; padding: 5px 10px; border-radius: 6px;">Mark Half Day</button>
+                            <button type="button" class="btn btn-xs att-resolve-incomplete-btn" data-status="absent" style="background: #dc2626; color: #fff; font-weight: 700; padding: 5px 10px; border-radius: 6px;">Mark Absent</button>
+                            <button type="button" class="btn btn-xs att-resolve-incomplete-btn" data-status="present" style="background: #10b981; color: #fff; font-weight: 700; padding: 5px 10px; border-radius: 6px;">Mark Present</button>
+                        </div>
+                        <div id="modalIncompleteActionMsg" style="margin-top: 6px; font-size: 11.5px; display: none;"></div>
+                    </div>
+                    <?php endif; ?>
+                </div>
+                <div id="modalManagementResolutionBox" style="display: none; margin-top: 12px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 12px;">
+                    <div id="modalManagementResolutionText" style="font-size: 12.5px; font-weight: 700; color: #1e3a8a;"></div>
+                    <div id="modalManagementApprovalSub" style="margin-top: 4px; font-size: 11px; font-weight: 600; color: #2563eb; text-decoration: underline;">with management approval</div>
+                </div>
                 <div id="modalIntermediateSection" style="display: none; margin-top: 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px;">
                     <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
                         <span style="font-size: 12px; font-weight: 700; color: #0f172a;"><i class="fa fa-map-marker" style="color: #2563eb;"></i> Intermediate Reporting</span>
@@ -834,8 +929,11 @@ $attendanceDayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', '
     $dbAttendanceMap = [];
     if (isset($db) && $db instanceof PDO && !empty($targetAttendanceUid)) {
         try {
+            ensureIncompleteAttendanceColumns($db);
+            $todayDateWeb = date('Y-m-d');
             $attStmt = $db->prepare("
-                SELECT attendance_date, status, in_time, out_time, total_working_hours, remarks, 
+                SELECT attendance_date, status, in_time, out_time, total_working_hours, remarks,
+                       is_manual_override, override_reason, override_by_user_id, override_by_name, override_by_role, override_at,
                        punch_in_selfie_url, punch_out_selfie_url, 
                        in_latitude, in_longitude, in_address, 
                        out_latitude, out_longitude, out_address
@@ -847,39 +945,12 @@ $attendanceDayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', '
             $rawRecords = $attStmt->fetchAll(PDO::FETCH_ASSOC);
             foreach ($rawRecords as $r) {
                 $d = $r['attendance_date'];
-                $statusVal = strtolower($r['status'] ?? 'present');
-                $statusLabel = 'Present';
-                if ($statusVal === 'late') $statusLabel = 'Late Login';
-                elseif ($statusVal === 'halfday') $statusLabel = 'Half Day';
-                elseif ($statusVal === 'leave') $statusLabel = 'Leave';
-                elseif ($statusVal === 'holiday') $statusLabel = 'Holiday';
-
-                $inAddr = trim($r['in_address'] ?? '');
-                if ($inAddr === '' && !empty($r['in_latitude']) && !empty($r['in_longitude'])) {
-                    $inAddr = $r['in_latitude'] . ', ' . $r['in_longitude'];
-                }
-                $outAddr = trim($r['out_address'] ?? '');
-                if ($outAddr === '' && !empty($r['out_latitude']) && !empty($r['out_longitude'])) {
-                    $outAddr = $r['out_latitude'] . ', ' . $r['out_longitude'];
-                }
-
-                $dbAttendanceMap[$d] = [
-                    'status' => $statusVal,
-                    'label' => $statusLabel,
-                    'inTime' => !empty($r['in_time']) ? date('h:i A', strtotime($r['in_time'])) : '--',
-                    'outTime' => !empty($r['out_time']) ? date('h:i A', strtotime($r['out_time'])) : '--',
-                    'workingHours' => !empty($r['total_working_hours']) ? (float)$r['total_working_hours'] : null,
-                    'inAddress' => $inAddr ?: null,
-                    'outAddress' => $outAddr ?: null,
-                    'note' => isset($r['remarks']) ? $r['remarks'] : '',
-                    'selfieUrl' => isset($r['punch_in_selfie_url']) ? $r['punch_in_selfie_url'] : '',
-                    'outSelfieUrl' => isset($r['punch_out_selfie_url']) ? $r['punch_out_selfie_url'] : '',
-                    'intermediateReports' => []
-                ];
+                $formatted = formatAttendanceCalendarRecord($r, $todayDateWeb, $targetAttendanceName);
+                $dbAttendanceMap[$d] = toWebAttendanceRecord($formatted, []);
             }
             try {
                 $irStmt = $db->prepare("
-                    SELECT report_date, reported_at, client_name, address, latitude, longitude
+                    SELECT report_date, reported_at, client_name, service_name, service_type, address, latitude, longitude
                     FROM aitf_intermediate_reports
                     WHERE user_id = :uid
                     ORDER BY report_date ASC, reported_at ASC, id ASC
@@ -895,12 +966,34 @@ $attendanceDayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', '
                     $dbAttendanceMap[$d]['intermediateReports'][] = [
                         'time' => !empty($ir['reported_at']) ? date('h:i A', strtotime($ir['reported_at'])) : '--',
                         'clientName' => $ir['client_name'] ?? '',
+                        'serviceName' => $ir['service_name'] ?? '',
+                        'serviceType' => $ir['service_type'] ?? '',
                         'address' => $irAddr ?: null
                     ];
                 }
             } catch (PDOException $ire) {
                 if ((string)$ire->getCode() !== '42S02') {
                     error_log("Error loading intermediate reports: " . $ire->getMessage());
+                }
+            }
+            if (function_exists('hrms_list_holidays')) {
+                foreach (hrms_list_holidays($db) as $hol) {
+                    $hd = (string)$hol['holiday_date'];
+                    if (!isset($dbAttendanceMap[$hd])) {
+                        $dbAttendanceMap[$hd] = [
+                            'status' => 'holiday',
+                            'label' => 'Holiday',
+                            'inTime' => '--',
+                            'outTime' => '--',
+                            'workingHours' => null,
+                            'inAddress' => null,
+                            'outAddress' => null,
+                            'note' => (string)$hol['holiday_name'],
+                            'selfieUrl' => '',
+                            'outSelfieUrl' => '',
+                            'intermediateReports' => [],
+                        ];
+                    }
                 }
             }
         } catch (Exception $e) {
@@ -975,6 +1068,14 @@ $attendanceDayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', '
                     statusHtml = '<span class="att-pill-status att-pill-leave"><i class="fa fa-calendar-minus-o"></i> Leave</span>';
                 } else if (record.status === 'holiday') {
                     statusHtml = '<span class="att-pill-status att-pill-off"><i class="fa fa-star"></i> Holiday</span>';
+                } else if (record.status === 'incomplete') {
+                    statusHtml = '<span class="att-pill-status att-pill-incomplete"><i class="fa fa-exclamation-triangle"></i> Incomplete Day</span>' +
+                        '<span class="att-incomplete-subline">due to no punch out</span>';
+                } else if (record.status === 'absent') {
+                    statusHtml = '<span class="att-pill-status att-pill-absent"><i class="fa fa-times-circle"></i> Absent</span>';
+                }
+                if (record.withManagementApproval) {
+                    statusHtml += '<span class="att-approval-subline">with management approval</span>';
                 }
             } else if (isWeekoff) {
                 statusHtml = '<span class="att-pill-status att-pill-off"><i class="fa fa-coffee"></i> Weekoff</span>';
@@ -1028,6 +1129,8 @@ $attendanceDayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', '
         var lateList = [];
         var halfDayList = [];
         var leaveList = [];
+        var incompleteList = [];
+        var absentList = [];
         var presentList = [];
         var totalWeekoffs = 0;
 
@@ -1042,11 +1145,15 @@ $attendanceDayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', '
                 if (rec.status === 'late') {
                     lateList.push({ dayLabel: dayLabel, inTime: rec.inTime, outTime: rec.outTime, note: rec.note || 'Late login' });
                 } else if (rec.status === 'halfday') {
-                    halfDayList.push({ dayLabel: dayLabel, inTime: rec.inTime, outTime: rec.outTime, note: rec.note || 'Half day shift' });
+                    halfDayList.push({ dayLabel: dayLabel, inTime: rec.inTime, outTime: rec.outTime, note: rec.note || 'Half day shift', withApproval: !!rec.withManagementApproval });
                 } else if (rec.status === 'leave') {
                     leaveList.push({ dayLabel: dayLabel, note: rec.note || 'Casual Leave' });
+                } else if (rec.status === 'incomplete') {
+                    incompleteList.push({ dayLabel: dayLabel, inTime: rec.inTime, note: rec.incompleteNote || 'Incomplete day (due to no punch out of the day)' });
+                } else if (rec.status === 'absent') {
+                    absentList.push({ dayLabel: dayLabel, inTime: rec.inTime, note: rec.note || 'Absent', withApproval: !!rec.withManagementApproval });
                 } else if (rec.status === 'present') {
-                    presentList.push({ dayLabel: dayLabel, inTime: rec.inTime, outTime: rec.outTime });
+                    presentList.push({ dayLabel: dayLabel, inTime: rec.inTime, outTime: rec.outTime, withApproval: !!rec.withManagementApproval });
                 }
             }
         }
@@ -1079,7 +1186,8 @@ $attendanceDayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', '
             var hdHtml = '';
             for (var i = 0; i < halfDayList.length; i++) {
                 var item = halfDayList[i];
-                hdHtml += '<span class="att-date-tag"><span class="att-date-pill">' + item.dayLabel + '</span><span class="tag-note">(In: <strong>' + item.inTime + '</strong> | Out: <strong>' + item.outTime + '</strong> &mdash; ' + item.note + ')</span></span>';
+                var appBadge = item.withApproval ? ' &mdash; <span style="color:#1d4ed8;text-decoration:underline;font-size:11px;">with management approval</span>' : '';
+                hdHtml += '<span class="att-date-tag"><span class="att-date-pill">' + item.dayLabel + '</span><span class="tag-note">(In: <strong>' + item.inTime + '</strong> | Out: <strong>' + item.outTime + '</strong> &mdash; ' + item.note + appBadge + ')</span></span>';
             }
             $('#sumHalfDayDetails').html(hdHtml);
         }
@@ -1095,6 +1203,33 @@ $attendanceDayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', '
                 leaveHtml += '<span class="att-date-tag"><span class="att-date-pill">' + item.dayLabel + '</span><span class="tag-note">(' + item.note + ')</span></span>';
             }
             $('#sumLeaveDetails').html(leaveHtml);
+        }
+
+        // 3b. Incomplete Day Line
+        $('#sumIncompleteCount').text(incompleteList.length);
+        if (incompleteList.length === 0) {
+            $('#sumIncompleteDetails').html('<span class="att-empty-hint">None marked this month</span>');
+        } else {
+            var incHtml = '';
+            for (var i = 0; i < incompleteList.length; i++) {
+                var item = incompleteList[i];
+                incHtml += '<span class="att-date-tag"><span class="att-date-pill">' + item.dayLabel + '</span><span class="tag-note">(In: <strong>' + item.inTime + '</strong> &mdash; ' + item.note + ')</span></span>';
+            }
+            $('#sumIncompleteDetails').html(incHtml);
+        }
+
+        // 3c. Absent Line
+        $('#sumAbsentCount').text(absentList.length);
+        if (absentList.length === 0) {
+            $('#sumAbsentDetails').html('<span class="att-empty-hint">None marked this month</span>');
+        } else {
+            var absHtml = '';
+            for (var i = 0; i < absentList.length; i++) {
+                var item = absentList[i];
+                var appBadge = item.withApproval ? ' &mdash; <span style="color:#1d4ed8;text-decoration:underline;font-size:11px;">with management approval</span>' : '';
+                absHtml += '<span class="att-date-tag"><span class="att-date-pill">' + item.dayLabel + '</span><span class="tag-note">(' + item.note + appBadge + ')</span></span>';
+            }
+            $('#sumAbsentDetails').html(absHtml);
         }
 
         // 4. Present Text Line
@@ -1123,10 +1258,33 @@ $attendanceDayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', '
                 $('#modalAttStatusBadge').html('<span class="att-pill-status att-pill-leave" style="font-size: 12px; padding: 4px 10px;"><i class="fa fa-calendar-minus-o"></i> Leave</span>');
             } else if (rec.status === 'holiday') {
                 $('#modalAttStatusBadge').html('<span class="att-pill-status att-pill-off" style="font-size: 12px; padding: 4px 10px;"><i class="fa fa-star"></i> Holiday</span>');
+            } else if (rec.status === 'incomplete') {
+                $('#modalAttStatusBadge').html('<span class="att-pill-status att-pill-incomplete" style="font-size: 12px; padding: 4px 10px;"><i class="fa fa-exclamation-triangle"></i> Incomplete Day</span>');
+            } else if (rec.status === 'absent') {
+                $('#modalAttStatusBadge').html('<span class="att-pill-status att-pill-absent" style="font-size: 12px; padding: 4px 10px;"><i class="fa fa-times-circle"></i> Absent</span>');
             }
             $('#modalPunchInVal').text(rec.inTime || '--:--');
             $('#modalPunchOutVal').text(rec.outTime || '--:--');
             $('#modalPunchNoteVal').text(rec.note || rec.label);
+
+            if (rec.isIncomplete) {
+                $('#modalIncompleteActionMsg').hide().text('');
+                $('#modalIncompleteAlert').show();
+            } else {
+                $('#modalIncompleteAlert').hide();
+            }
+
+            if (rec.withManagementApproval && rec.resolutionMessage) {
+                $('#modalManagementResolutionText').text(rec.resolutionMessage);
+                var subTxt = 'with management approval';
+                if (rec.resolvedByName) {
+                    subTxt += ' (' + rec.resolvedByName + (rec.resolvedAt ? ' • ' + rec.resolvedAt : '') + ')';
+                }
+                $('#modalManagementApprovalSub').text(subTxt);
+                $('#modalManagementResolutionBox').show();
+            } else {
+                $('#modalManagementResolutionBox').hide();
+            }
 
             if (rec.inAddress) {
                 $('#modalInAddressVal').show().find('span').text(rec.inAddress);
@@ -1154,6 +1312,8 @@ $attendanceDayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', '
                 for (var rIdx = 0; rIdx < reports.length; rIdx++) {
                     var rep = reports[rIdx];
                     var safeClient = $('<div>').text(rep.clientName || '').html();
+                    var svcParts = [rep.serviceName, rep.serviceType].filter(Boolean).join(' - ');
+                    var safeSvc = svcParts ? $('<div>').text(svcParts).html() : '';
                     var safeTime = $('<div>').text(rep.time || '--').html();
                     var safeAddr = $('<div>').text(rep.address || '').html();
                     irHtml += '<div style="padding:8px 0;' + (rIdx > 0 ? 'border-top:1px dashed #e2e8f0;' : '') + '">' +
@@ -1161,6 +1321,7 @@ $attendanceDayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', '
                             '<strong style="font-size:12.5px;color:#0f172a;">' + (rIdx + 1) + '. ' + safeClient + '</strong>' +
                             '<span style="font-size:11px;font-weight:700;color:#1d4ed8;">' + safeTime + '</span>' +
                         '</div>' +
+                        (safeSvc ? '<div style="font-size:11px;color:#0369a1;font-weight:600;margin-top:2px;">' + safeSvc + '</div>' : '') +
                         (safeAddr ? '<div style="font-size:11px;color:#64748b;margin-top:2px;">' + safeAddr + '</div>' : '') +
                     '</div>';
                 }
@@ -1178,6 +1339,8 @@ $attendanceDayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', '
             $('#modalOutAddressVal').hide();
             $('#modalWorkingHoursRow').hide();
             $('#modalIntermediateSection').hide();
+            $('#modalIncompleteAlert').hide();
+            $('#modalManagementResolutionBox').hide();
             var parts = dateStr.split('-');
             if (new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])).getDay() === weekoffDay) {
                 $('#modalAttStatusBadge').html('<span class="att-pill-status att-pill-off"><i class="fa fa-coffee"></i> Weekoff</span>');
@@ -1269,6 +1432,53 @@ $attendanceDayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', '
             }
 
             $('#attDayDetailModal').modal('show');
+        });
+
+        // Resolve incomplete day (Top Management & Finance only)
+        $(document).on('click', '.att-resolve-incomplete-btn', function() {
+            var $btn = $(this);
+            var newStatus = $btn.data('status');
+            var dateStr = $('#attDayDetailModal').data('active-date');
+            if (!dateStr || !newStatus) return;
+
+            var $btns = $('.att-resolve-incomplete-btn');
+            $btns.prop('disabled', true);
+            $('#modalIncompleteActionMsg').hide().text('');
+
+            $.ajax({
+                url: 'attendance_action.php',
+                type: 'POST',
+                dataType: 'json',
+                data: {
+                    action: 'resolve_incomplete',
+                    user_id: targetAttendanceUid,
+                    date: dateStr,
+                    status: newStatus
+                },
+                success: function(res) {
+                    $btns.prop('disabled', false);
+                    if (res && res.success && res.record) {
+                        var existing = window.AITF_ATTENDANCE_CACHE[dateStr] || {};
+                        res.record.intermediateReports = existing.intermediateReports || [];
+                        window.AITF_ATTENDANCE_CACHE[dateStr] = res.record;
+                        renderCalendar(viewedYear, viewedMonth);
+                        updateModalStatusBadge(dateStr);
+                    } else {
+                        $('#modalIncompleteActionMsg')
+                            .css('color', '#b91c1c')
+                            .text((res && res.error) ? res.error : 'Could not update status.')
+                            .show();
+                    }
+                },
+                error: function(xhr) {
+                    $btns.prop('disabled', false);
+                    var msg = 'Could not update status.';
+                    if (xhr && xhr.responseJSON && xhr.responseJSON.error) {
+                        msg = xhr.responseJSON.error;
+                    }
+                    $('#modalIncompleteActionMsg').css('color', '#b91c1c').text(msg).show();
+                }
+            });
         });
     });
 })();

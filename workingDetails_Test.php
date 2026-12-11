@@ -4,52 +4,21 @@
     <!-- Sidebar -->
     <?php
     $pageIdentifier = "Working Page";
+    date_default_timezone_set('Asia/Kolkata');
     include_once './header.php';
     include_once './dbConnect.php';
+    require_once __DIR__ . '/include/client_visits.php';
 
     $listOfCustomers = array();
     $allAuditorList = array();
     $consultant = array();
     $allCert = array();
+    $runningMonthDt = new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata'));
+    $runningMonthYm = $runningMonthDt->format('Y-m');
+    $runningMonthLabel = $runningMonthDt->format('F Y');
 
     if (isset($_SESSION['username']) && isset($_SESSION['role'])) {
         $db->exec('SET SESSION TRANSACTION ISOLATION LEVEL READ UNCOMMITTED ;');
-		
-        $date = date("d-m-Y");
-        $newdate1 = date('d-M-Y', strtotime('-2 day', strtotime($date)));
-        $orderdate = explode('-', $newdate1);
-        $day1 = $orderdate[0];
-        $columnName1 = 'day' . $day1;
-        $monthName1 = $orderdate[1];
-        $year1 = $orderdate[2];
-
-        $newdate2 = date('d-M-Y', strtotime('-1 day', strtotime($date)));
-        $orderdate = explode('-', $newdate2);
-        $day2 = $orderdate[0];
-        $columnName2 = 'day' . $day2;
-        $monthName2 = $orderdate[1];
-        $year2 = $orderdate[2];
-
-        $newdate3 = date('d-M-Y', strtotime($date));
-        $orderdate = explode('-', $newdate3);
-        $day3 = $orderdate[0];
-        $columnName3 = 'day' . $day3;
-        $monthName3 = $orderdate[1];
-        $year3 = $orderdate[2];
-
-        $newdate4 = date('d-M-Y', strtotime('+1 day', strtotime($date)));
-        $orderdate = explode('-', $newdate4);
-        $day4 = $orderdate[0];
-        $columnName4 = 'day' . $day4;
-        $monthName4 = $orderdate[1];
-        $year4 = $orderdate[2];
-
-        $newdate5 = date('d-M-Y', strtotime('+2 day', strtotime($date)));
-        $orderdate = explode('-', $newdate5);
-        $day5 = $orderdate[0];
-        $columnName5 = 'day' . $day5;
-        $monthName5 = $orderdate[1];
-        $year5 = $orderdate[2];
 
         $allCustomers = "SELECT distinct 
                             cd.customer_id, 
@@ -76,24 +45,18 @@
         $statement->execute();
         $listOfCustomers = $statement->fetchAll(PDO::FETCH_ASSOC);
 
-        $serviceIds = array_filter(array_unique(array_column($listOfCustomers, 'service_id')));
-        $wsMap = array();
-        if (!empty($serviceIds)) {
-            $inClause = implode(',', array_map('intval', $serviceIds));
-            $wsSql = "SELECT * FROM `working_services` WHERE service_id IN ($inClause)";
-            $wsStmt = $db->query($wsSql);
-            while ($row = $wsStmt->fetch(PDO::FETCH_ASSOC)) {
-                $wsMap[$row['service_id'] . '_' . $row['year'] . '_' . $row['month']] = $row;
-            }
-        }
-
+        $projectVisitsMap = fetchVisitsForProjects($db, $listOfCustomers);
         foreach ($listOfCustomers as &$customer) {
-            $sId = $customer['service_id'];
-            $customer['day1'] = isset($wsMap[$sId . '_' . $year1 . '_' . $monthName1][$columnName1]) ? $wsMap[$sId . '_' . $year1 . '_' . $monthName1][$columnName1] : '';
-            $customer['day2'] = isset($wsMap[$sId . '_' . $year2 . '_' . $monthName2][$columnName2]) ? $wsMap[$sId . '_' . $year2 . '_' . $monthName2][$columnName2] : '';
-            $customer['day3'] = isset($wsMap[$sId . '_' . $year3 . '_' . $monthName3][$columnName3]) ? $wsMap[$sId . '_' . $year3 . '_' . $monthName3][$columnName3] : '';
-            $customer['day4'] = isset($wsMap[$sId . '_' . $year4 . '_' . $monthName4][$columnName4]) ? $wsMap[$sId . '_' . $year4 . '_' . $monthName4][$columnName4] : '';
-            $customer['day5'] = isset($wsMap[$sId . '_' . $year5 . '_' . $monthName5][$columnName5]) ? $wsMap[$sId . '_' . $year5 . '_' . $monthName5][$columnName5] : '';
+            $visitSummary = summarizeProjectRowVisits(
+                $projectVisitsMap,
+                (int)($customer['customer_id'] ?? 0),
+                (int)($customer['service_id'] ?? 0),
+                $runningMonthYm
+            );
+            $customer['total_visits'] = $visitSummary['total_visits'];
+            $customer['total_visit_count'] = $visitSummary['total_count'];
+            $customer['this_month_visits'] = $visitSummary['month_visits'];
+            $customer['this_month_visit_count'] = $visitSummary['month_count'];
         }
         unset($customer);
 
@@ -171,66 +134,11 @@
                                     <th class="">
                                         <small><a>Consultant</a></small>
                                     </th>
-                                    <?php
-                                    $date = date("d-m-Y");
-                                    $newdate1 = strtotime('-2 day', strtotime($date));
-                                    $newdate1 = date('d-M-Y', $newdate1);
-                                    $orderdate = explode('-', $newdate1);
-                                    $day1 = $orderdate[0];
-									$columnName1 = 'day' . $day1;
-									$monthName1 = $orderdate[1];
-									$year1 = $orderdate[2];
-                                    ?>
-                                    <th class="">
-                                        <small><a>Day <?php echo $day1 ?></a></small>
+                                    <th class="text-center">
+                                        <small><a>Total Visit</a></small>
                                     </th>
-                                    <?php
-                                    $newdate2 = strtotime('-1 day', strtotime($date));
-                                    $newdate2 = date('d-M-Y', $newdate2);
-                                    $orderdate = explode('-', $newdate2);
-                                    $day2 = $orderdate[0];
-									$columnName2 = 'day' . $day2;
-									$monthName2 = $orderdate[1];
-									$year2 = $orderdate[2];
-                                    ?>
-                                    <th class="">
-                                        <small><a>Day <?php echo $day2 ?></a></small>
-                                    </th>
-                                    <?php
-                                    $newdate3 = strtotime($date);
-                                    $newdate3 = date('d-M-Y', $newdate3);
-                                    $orderdate = explode('-', $newdate3);
-                                    $day3 = $orderdate[0];
-									$columnName3 = 'day' . $day3;
-									$monthName3 = $orderdate[1];
-									$year3 = $orderdate[2];
-                                    ?>
-                                    <th class="">
-                                        <small><a>Day <?php echo $day3; ?></a></small>
-                                    </th>
-                                    <?php
-                                    $newdate4 = strtotime('+1 day', strtotime($date));
-                                    $newdate4 = date('d-M-Y', $newdate4);
-                                    $orderdate = explode('-', $newdate4);
-                                    $day4 = $orderdate[0];
-									$columnName4 = 'day' . $day4;
-									$monthName4 = $orderdate[1];
-									$year4 = $orderdate[2];
-                                    ?>
-                                    <th class="">
-                                        <small><a>Day <?php echo $day4; ?></a></small>
-                                    </th>
-                                    <?php
-                                    $newdate5 = strtotime('+2 day', strtotime($date));
-                                    $newdate5 = date('d-M-Y', $newdate5);
-                                    $orderdate = explode('-', $newdate5);
-                                    $day5 = $orderdate[0];
-									$columnName5 = 'day' . $day5;
-									$monthName5 = $orderdate[1];
-									$year5 = $orderdate[2];
-                                    ?>
-                                    <th class="">
-                                        <small><a>Day <?php echo $day5; ?></a></small>
+                                    <th class="text-center">
+                                        <small><a>This Month Visit</a></small>
                                     </th>
                                     <th class="">
                                         <small><a>Comments</a></small>
@@ -332,64 +240,30 @@
                                             </div>
                                         </td>
                                         <?php
-                                        if ($diff == "2") {
-                                            $bg = "background-color: orange";
-                                        } else {
-                                            $bg = "";
-                                        }
+                                        $totalVisitCount = (int)($customer['total_visit_count'] ?? 0);
+                                        $thisMonthVisitCount = (int)($customer['this_month_visit_count'] ?? 0);
+                                        $totalVisitsJson = htmlspecialchars(json_encode($customer['total_visits'] ?? [], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), ENT_QUOTES, 'UTF-8');
+                                        $thisMonthVisitsJson = htmlspecialchars(json_encode($customer['this_month_visits'] ?? [], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), ENT_QUOTES, 'UTF-8');
+                                        $visitClientName = htmlspecialchars((string)($customer['company_name'] ?? ''), ENT_QUOTES, 'UTF-8');
+                                        $visitServiceType = htmlspecialchars((string)($customer['service_type'] ?? ''), ENT_QUOTES, 'UTF-8');
                                         ?>
-                                        <td class="" data-name="sel" style="border-top: 1px solid #ffffff; border-right: 1px solid #ffffff; <?php echo $bg ?>">
-                                            <div class="table-edit-control">
-                                                <input type="text" class="dalyConsult" data-date="<?php echo $newdate1 ?>" data-column="<?php echo $columnName1; ?>" data-day="<?php echo $day1; ?>" data-month="<?php echo $monthName1; ?>" data-year="<?php echo $year1; ?>" data-custome="<?php echo $customer["customer_id"]; ?>" data-service="<?php echo $customer["service_id"] ?>" value="<?php echo $customer["day1"]; ?>">
-                                            </div>
+                                        <td class="text-center" style="border-top: 1px solid #ffffff; border-right: 1px solid #ffffff; vertical-align: middle;">
+                                            <button type="button"
+                                                    class="working-visit-btn working-total-visit-btn<?php echo $totalVisitCount > 0 ? ' has-visits' : ''; ?>"
+                                                    data-client-name="<?php echo $visitClientName; ?>"
+                                                    data-service-type="<?php echo $visitServiceType; ?>"
+                                                    data-visit-scope="Overall Total Visits"
+                                                    data-visits="<?php echo $totalVisitsJson; ?>"
+                                                    title="Click to view total APK visits"><?php echo $totalVisitCount; ?></button>
                                         </td>
-                                        <?php
-                                        if ($diff == "1") {
-                                            $bg = "background-color: orange";
-                                        } else {
-                                            $bg = "";
-                                        }
-                                        ?>
-                                        <td class="" data-name="sel" style="border-top: 1px solid #ffffff; border-right: 1px solid #ffffff; <?php echo $bg; ?>">
-                                            <div class="table-edit-control">
-												<input type="text" class="dalyConsult" data-date="<?php echo $newdate2 ?>" data-column="<?php echo $columnName2; ?>" data-day="<?php echo $day2; ?>" data-month="<?php echo $monthName2; ?>" data-year="<?php echo $year2; ?>" data-custome="<?php echo $customer["customer_id"]; ?>" data-service="<?php echo $customer["service_id"] ?>" value="<?php echo $customer["day2"]; ?>">
-                                            </div>
-                                        </td>
-                                        <?php
-                                        if ($diff == "0") {
-                                            $bg = "background-color: orange";
-                                        } else {
-                                            $bg = "";
-                                        }
-                                        ?>
-                                        <td class="" data-name="sel" style="border-top: 1px solid #ffffff; border-right: 1px solid #ffffff; <?php echo $bg; ?>">
-                                            <div class="table-edit-control">
-												<input type="text" class="dalyConsult" data-date="<?php echo $newdate3 ?>" data-column="<?php echo $columnName3; ?>" data-day="<?php echo $day3; ?>" data-month="<?php echo $monthName3; ?>" data-year="<?php echo $year3; ?>" data-custome="<?php echo $customer["customer_id"]; ?>" data-service="<?php echo $customer["service_id"] ?>" value="<?php echo $customer["day3"]; ?>">
-                                            </div>
-                                        </td>
-                                        <?php
-                                        if ($diff == "-1") {
-                                            $bg = "background-color: orange";
-                                        } else {
-                                            $bg = "";
-                                        }
-                                        ?>
-                                        <td class="" data-name="sel" style="border-top: 1px solid #ffffff; border-right: 1px solid #ffffff; <?php echo $bg; ?>">
-                                            <div class="table-edit-control">
-												<input type="text" class="dalyConsult" data-date="<?php echo $newdate4 ?>" data-column="<?php echo $columnName4; ?>" data-day="<?php echo $day4; ?>" data-month="<?php echo $monthName4; ?>" data-year="<?php echo $year4; ?>" data-custome="<?php echo $customer["customer_id"]; ?>" data-service="<?php echo $customer["service_id"] ?>" value="<?php echo $customer["day4"]; ?>">
-                                            </div>
-                                        </td>
-                                        <?php
-                                        if ($diff == "-2") {
-                                            $bg = "background-color: orange";
-                                        } else {
-                                            $bg = "";
-                                        }
-                                        ?>
-                                        <td class="" data-name="sel" style="border-top: 1px solid #ffffff; border-right: 1px solid #ffffff; <?php echo $bg; ?>">
-                                            <div class="table-edit-control">
-												<input type="text" class="dalyConsult" data-date="<?php echo $newdate5 ?>" data-column="<?php echo $columnName5; ?>" data-day="<?php echo $day5; ?>" data-month="<?php echo $monthName5; ?>" data-year="<?php echo $year5; ?>" data-custome="<?php echo $customer["customer_id"]; ?>" data-service="<?php echo $customer["service_id"] ?>" value="<?php echo $customer["day5"]; ?>">
-                                            </div>
+                                        <td class="text-center" style="border-top: 1px solid #ffffff; border-right: 1px solid #ffffff; vertical-align: middle;">
+                                            <button type="button"
+                                                    class="working-visit-btn working-month-visit-btn<?php echo $thisMonthVisitCount > 0 ? ' has-visits' : ''; ?>"
+                                                    data-client-name="<?php echo $visitClientName; ?>"
+                                                    data-service-type="<?php echo $visitServiceType; ?>"
+                                                    data-visit-scope="This Month (<?php echo htmlspecialchars($runningMonthLabel, ENT_QUOTES, 'UTF-8'); ?>)"
+                                                    data-visits="<?php echo $thisMonthVisitsJson; ?>"
+                                                    title="Click to view <?php echo htmlspecialchars($runningMonthLabel, ENT_QUOTES, 'UTF-8'); ?> APK visits"><?php echo $thisMonthVisitCount; ?></button>
                                         </td>
                                         <td data-name="sel" style="border-top: 1px solid #ffffff; border-right: 1px solid #ffffff;">
                                             <div class="table-edit-control">                                                                
@@ -405,9 +279,65 @@
                 </div>
             </div>
         </div>
-        <?php include_once 'service_detail_common.php' ?>;
+        <?php include_once 'service_detail_common.php' ?>
     </div>
 
+</div>
+
+<style>
+    .working-visit-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 40px;
+        height: 26px;
+        padding: 0 9px;
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 4px;
+        font-size: 12px;
+        font-weight: 700;
+        color: #64748b;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+    .working-visit-btn:hover {
+        background: #eff6ff;
+        border-color: #3b82f6;
+    }
+    .working-total-visit-btn.has-visits {
+        background: #eff6ff;
+        border-color: #93c5fd;
+        color: #1d4ed8;
+    }
+    .working-month-visit-btn.has-visits {
+        background: #ecfdf5;
+        border-color: #6ee7b7;
+        color: #047857;
+    }
+</style>
+
+<!-- Working Visit History Modal -->
+<div class="modal fade" id="workingVisitHistoryModal" tabindex="-1" role="dialog" aria-labelledby="workingVisitHistoryModalTitle" aria-hidden="true">
+    <div class="modal-dialog" role="document" style="max-width: 680px; margin-top: 60px;">
+        <div class="modal-content" style="border-radius: 10px; overflow: hidden; border: 1px solid #cbd5e1; box-shadow: 0 12px 28px rgba(15, 23, 42, 0.2);">
+            <div class="modal-header" style="background: linear-gradient(135deg, #0d4d8b, #1d4ed8); color: #ffffff; padding: 14px 18px;">
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close" style="color: #ffffff; opacity: 0.9; font-size: 22px;">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+                <h4 class="modal-title" id="workingVisitHistoryModalTitle" style="font-weight: 700; font-size: 15px; margin: 0;">
+                    <i class="fa fa-map-marker"></i> Visit History
+                </h4>
+            </div>
+            <div class="modal-body" style="padding: 18px; background: #ffffff;">
+                <div id="workingVisitHistorySubtitle" style="font-size: 12.5px; color: #475569; margin-bottom: 12px; font-weight: 600;"></div>
+                <div id="workingVisitHistoryBody"></div>
+            </div>
+            <div class="modal-footer" style="padding: 10px 18px; background: #f8fafc; border-top: 1px solid #e2e8f0;">
+                <button type="button" class="btn btn-default" data-dismiss="modal" style="font-size: 12.5px; font-weight: 600;">Close</button>
+            </div>
+        </div>
+    </div>
 </div>
 
 <script type="text/javascript">
@@ -494,19 +424,19 @@
         "ordering": false,
         "columnDefs": [
             {
-                "width": "7%",
+                "width": "6%",
                 "targets": 0
             },
             {
-                "width": "3%",
+                "width": "12%",
                 "targets": 1
             },
             {
-                "width": "5%",
+                "width": "6%",
                 "targets": 2
             },
             {
-                "width": "5%",
+                "width": "6%",
                 "targets": 3
             },
             {
@@ -514,33 +444,25 @@
                 "targets": 4
             },
             {
-                "width": "5%",
+                "width": "7%",
                 "targets": 5
             },
             {
-                "width": "3%",
+                "width": "9%",
                 "targets": 6
             },
             {
-                "width": "3%",
+                "width": "7%",
                 "targets": 7
             },
             {
-                "width": "3%",
+                "width": "8%",
                 "targets": 8
             },
             {
-                "width": "3%",
+                "width": "29%",
                 "targets": 9
-            },
-            {
-                "width": "3%",
-                "targets": 10
-            },
-            {
-                "width": "3%",
-                "targets": 11
-            },
+            }
         ]
                 //        "paging":         false
     });
@@ -895,41 +817,55 @@
             });
         });
 
-        $(".dalyConsult").change(function () {
-//                alert($(this).attr('data-date'));
-            $dayVal = $(this).val();
-            $dataColumn = $(this).attr('data-column');
-            $dataDay = $(this).attr('data-day');
-            $dataMonth = $(this).attr('data-month');
-            $dataYear = $(this).attr('data-year');
-            $dataCustomer = $(this).attr('data-custome');
-            $dataService = $(this).attr('data-service');
-            $dataDate = $(this).attr('data-date');
-            $.ajax({
-                url: "addWorkingDetails.php",
-                type: "GET",
-//                    dataType: 'JSON',
-                data: {
-                    dataVal: $dayVal,
-                    dataColumn: $dataColumn,
-                    dataDay: $dataDay,
-                    dataMonth: $dataMonth,
-                    dataYear: $dataYear,
-                    dataCustomer: $dataCustomer,
-                    dataService: $dataService,
-                    dataDate: $dataDate,
-                },
-                error: function (xhr, status, error) {
-//                    alert("There seems to be issue saving data!");
-                },
-                success: function (data) {
-//                    alert(data);
-//                    (moment(object[0]['start_time']).format('DD-MMM-YYYY'))
-//                    $('.serviceDate').val(data['next_service_date']);
-//                    $('.serviceDate').val(moment(data['next_service_date']).format('DD.MM.YYYY'));
-//                    $('.nextService').val(data['next_service_type']);
+        $(document).on('click', '.working-visit-btn', function () {
+            var $btn = $(this);
+            var clientName = $btn.attr('data-client-name') || 'Client';
+            var serviceType = $btn.attr('data-service-type') || '';
+            var visitScope = $btn.attr('data-visit-scope') || 'Visit History';
+            var visits = [];
+            try {
+                visits = JSON.parse($btn.attr('data-visits') || '[]');
+            } catch (err) {
+                visits = [];
+            }
+
+            function escVisitHtml(val) {
+                return $('<div>').text(val == null ? '' : String(val)).html();
+            }
+
+            var headerLabel = clientName + (serviceType ? ' (' + serviceType + ')' : '');
+            $('#workingVisitHistoryModalTitle').html('<i class="fa fa-map-marker"></i> ' + escVisitHtml(headerLabel) + ' — ' + escVisitHtml(visitScope) + ' (' + visits.length + ')');
+            $('#workingVisitHistorySubtitle').text(visitScope + ' recorded for ' + headerLabel);
+
+            if (!visits.length) {
+                $('#workingVisitHistoryBody').html('<div style="padding: 18px; text-align: center; color: #64748b; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;">No APK visits recorded for ' + escVisitHtml(visitScope) + '.</div>');
+            } else {
+                var rowsHtml = '<div class="table-responsive"><table class="table table-bordered table-hover" style="margin: 0; font-size: 12px;">' +
+                    '<thead><tr style="background: #f8fafc;">' +
+                    '<th style="width: 44px; text-align: center;">#</th>' +
+                    '<th style="width: 110px;">Date</th>' +
+                    '<th style="width: 90px;">Time</th>' +
+                    '<th style="width: 90px;">Stage</th>' +
+                    '<th style="width: 150px;">Visited By</th>' +
+                    '<th>Location / Address</th>' +
+                    '</tr></thead><tbody>';
+                for (var i = 0; i < visits.length; i++) {
+                    var v = visits[i];
+                    var roleText = v.visitor_role ? ' <small style="color:#64748b;">(' + escVisitHtml(v.visitor_role) + ')</small>' : '';
+                    rowsHtml += '<tr>' +
+                        '<td style="text-align:center; font-weight:600;">' + (i + 1) + '</td>' +
+                        '<td><strong>' + escVisitHtml(v.date || '--') + '</strong></td>' +
+                        '<td style="color:#1d4ed8; font-weight:700;">' + escVisitHtml(v.time || '--') + '</td>' +
+                        '<td>' + escVisitHtml(v.service_type || '--') + '</td>' +
+                        '<td><strong>' + escVisitHtml(v.visited_by || '--') + '</strong>' + roleText + '</td>' +
+                        '<td>' + escVisitHtml(v.address || '--') + '</td>' +
+                        '</tr>';
                 }
-            });
+                rowsHtml += '</tbody></table></div>';
+                $('#workingVisitHistoryBody').html(rowsHtml);
+            }
+
+            $('#workingVisitHistoryModal').modal('show');
         });
 
         // scroll down the textarea at bottom on page load 

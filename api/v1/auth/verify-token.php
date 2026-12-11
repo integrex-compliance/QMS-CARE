@@ -2,6 +2,7 @@
 // C:\xampp\htdocs\public_html\api\v1\auth\verify-token.php
 require_once __DIR__ . '/../helpers/cors.php';
 require_once __DIR__ . '/../helpers/auth_middleware.php';
+require_once __DIR__ . '/../helpers/incomplete_attendance.php';
 
 $user = requireAuth($db);
 
@@ -15,6 +16,7 @@ $responseData = [
         'system_code' => $user['system_code'] ?? 'AITF_MAIN',
         'can_manage_tasks' => (bool)$user['can_manage_tasks'],
         'can_delete_tasks' => (bool)$user['can_delete_tasks'],
+        'can_resolve_incomplete' => canResolveIncompleteAttendance($user['role'] ?? ''),
         'is_face_enrolled' => (bool)$user['is_face_enrolled']
     ]
 ];

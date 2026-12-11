@@ -9,7 +9,9 @@ function hrms_ensure_schema(PDO $db) {
     static $ready = [];
     $key = spl_object_hash($db);
     if (isset($ready[$key])) return;
-    $engine = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4' : '';
+    $isMysql = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
+    $autoInc = $isMysql ? 'INT NOT NULL AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
+    $engine = $isMysql ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4' : '';
     $db->exec("CREATE TABLE IF NOT EXISTS hrms_settings (
         setting_key VARCHAR(64) NOT NULL PRIMARY KEY,
         setting_value VARCHAR(255) NOT NULL,
@@ -22,6 +24,13 @@ function hrms_ensure_schema(PDO $db) {
         granted_by INT NOT NULL,
         created_at DATETIME NOT NULL,
         PRIMARY KEY (viewer_user_id, target_user_id)
+    )" . $engine);
+    $db->exec("CREATE TABLE IF NOT EXISTS aitf_hrms_holidays (
+        id {$autoInc},
+        holiday_date DATE NOT NULL UNIQUE,
+        holiday_name VARCHAR(150) NOT NULL,
+        created_by INT NOT NULL DEFAULT 0,
+        created_at DATETIME NOT NULL
     )" . $engine);
     $ready[$key] = true;
 }
@@ -103,4 +112,57 @@ function hrms_weekoff_dates($year, $month, $day) {
         if ((int)$date->format('w') === (int)$day) $dates[] = $date->format('Y-m-d');
     }
     return $dates;
+}
+
+function hrms_list_holidays(PDO $db): array {
+    hrms_ensure_schema($db);
+    return $db->query('SELECT id, holiday_date, holiday_name, created_at FROM aitf_hrms_holidays ORDER BY holiday_date ASC')->fetchAll(PDO::FETCH_ASSOC);
+}
+
+function hrms_month_holidays(PDO $db, int $year, int $month): array {
+    hrms_ensure_schema($db);
+    $start = sprintf('%04d-%02d-01', $year, $month);
+    $end = sprintf('%04d-%02d-%02d', $year, $month, (int)date('t', strtotime($start)));
+    $stmt = $db->prepare('SELECT holiday_date, holiday_name FROM aitf_hrms_holidays WHERE holiday_date BETWEEN ? AND ? ORDER BY holiday_date ASC');
+    $stmt->execute([$start, $end]);
+    $map = [];
+    while ($r = $stmt->fetch(PDO::FETCH_ASSOC)) {
+        $map[(string)$r['holiday_date']] = (string)$r['holiday_name'];
+    }
+    return $map;
+}
+
+function hrms_save_holiday(PDO $db, string $dateStr, string $name, int $actorId): array {
+    $dateStr = trim($dateStr);
+    $name = trim($name);
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateStr)) {
+        throw new InvalidArgumentException('Select a valid holiday date.');
+    }
+    if ($name === '') {
+        throw new InvalidArgumentException('Enter a holiday name.');
+    }
+    $name = mb_substr($name, 0, 150);
+    hrms_ensure_schema($db);
+
+    $chk = $db->prepare('SELECT id FROM aitf_hrms_holidays WHERE holiday_date = ? LIMIT 1');
+    $chk->execute([$dateStr]);
+    $existingId = $chk->fetchColumn();
+    if ($existingId) {
+        $upd = $db->prepare('UPDATE aitf_hrms_holidays SET holiday_name = ?, created_by = ?, created_at = CURRENT_TIMESTAMP WHERE id = ?');
+        $upd->execute([$name, $actorId, (int)$existingId]);
+    } else {
+        $ins = $db->prepare('INSERT INTO aitf_hrms_holidays (holiday_date, holiday_name, created_by, created_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)');
+        $ins->execute([$dateStr, $name, $actorId]);
+    }
+    return hrms_list_holidays($db);
+}
+
+function hrms_delete_holiday(PDO $db, int $holidayId): array {
+    if ($holidayId <= 0) {
+        throw new InvalidArgumentException('Invalid holiday ID.');
+    }
+    hrms_ensure_schema($db);
+    $del = $db->prepare('DELETE FROM aitf_hrms_holidays WHERE id = ?');
+    $del->execute([$holidayId]);
+    return hrms_list_holidays($db);
 }

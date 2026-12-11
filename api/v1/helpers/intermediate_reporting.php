@@ -16,6 +16,10 @@ function formatIntermediateReportRow(array $row): array {
         'date' => (string)($row['report_date'] ?? ''),
         'time' => $timeRaw !== '' ? date('h:i A', strtotime($timeRaw)) : '--',
         'reported_at' => $timeRaw,
+        'customer_id' => isset($row['customer_id']) && $row['customer_id'] !== null ? (int)$row['customer_id'] : null,
+        'service_id' => isset($row['service_id']) && $row['service_id'] !== null ? (int)$row['service_id'] : null,
+        'service_name' => isset($row['service_name']) && $row['service_name'] !== '' ? (string)$row['service_name'] : null,
+        'service_type' => isset($row['service_type']) && $row['service_type'] !== '' ? (string)$row['service_type'] : null,
         'client_name' => (string)($row['client_name'] ?? ''),
         'address' => $addr !== '' ? $addr : null,
         'latitude' => isset($row['latitude']) && $row['latitude'] !== null ? (float)$row['latitude'] : null,
@@ -29,7 +33,8 @@ function fetchIntermediateReportsByDate(PDO $db, int $userId, string $systemCode
     }
     try {
         $stmt = $db->prepare("
-            SELECT id, report_date, reported_at, client_name, latitude, longitude, address
+            SELECT id, customer_id, service_id, service_name, service_type,
+                   report_date, reported_at, client_name, latitude, longitude, address
             FROM aitf_intermediate_reports
             WHERE user_id = :uid
               AND system_code = :sys
@@ -53,7 +58,7 @@ function fetchIntermediateReportsByDate(PDO $db, int $userId, string $systemCode
         return $grouped;
     } catch (PDOException $e) {
         // Allow read endpoints to stay backwards-compatible before migration runs.
-        if ((string)$e->getCode() === '42S02') {
+        if (in_array((string)$e->getCode(), ['42S02', '42S22'], true)) {
             return [];
         }
         throw $e;

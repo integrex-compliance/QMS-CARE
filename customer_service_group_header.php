@@ -14,6 +14,45 @@ foreach ($stageFlows as $flow) {
 }
 $allowedFlowStages = $serviceStagesByName[$serviceName] ?? [];
 $groupHeadingId = 'flow-group-' . (int)$firstFlow['id'];
+$groupVisits = [];
+if (isset($clientVisitsData) && is_array($clientVisitsData)) {
+    $seenVisitIds = [];
+    foreach ($stageFlows as $flow) {
+        $fid = (int)($flow['service_id'] ?? 0);
+        if ($fid > 0 && !empty($clientVisitsData['by_service'][$fid])) {
+            foreach ($clientVisitsData['by_service'][$fid] as $v) {
+                $vid = (int)($v['id'] ?? 0);
+                if ($vid > 0 && isset($seenVisitIds[$vid])) continue;
+                if ($vid > 0) $seenVisitIds[$vid] = true;
+                $groupVisits[] = $v;
+            }
+        }
+    }
+    if (!empty($clientVisitsData['customer_level'])) {
+        foreach ($clientVisitsData['customer_level'] as $v) {
+            if (!empty($v['service_name']) && strcasecmp($v['service_name'], (string)$serviceName) !== 0) {
+                continue;
+            }
+            $vid = (int)($v['id'] ?? 0);
+            if ($vid > 0 && isset($seenVisitIds[$vid])) continue;
+            if ($vid > 0) $seenVisitIds[$vid] = true;
+            $groupVisits[] = $v;
+        }
+    }
+    usort($groupVisits, function ($a, $b) {
+        $cmp = strcmp((string)($b['raw_date'] ?? ''), (string)($a['raw_date'] ?? ''));
+        if ($cmp !== 0) return $cmp;
+        return (int)($b['id'] ?? 0) <=> (int)($a['id'] ?? 0);
+    });
+}
+$groupVisitCount = count($groupVisits);
+$runningMonthDt = new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata'));
+$runningMonthYm = $runningMonthDt->format('Y-m');
+$runningMonthLabel = $runningMonthDt->format('F Y');
+$groupMonthVisits = array_values(array_filter($groupVisits, function ($v) use ($runningMonthYm) {
+    return substr((string)($v['raw_date'] ?? ''), 0, 7) === $runningMonthYm;
+}));
+$groupMonthVisitCount = count($groupMonthVisits);
 ?>
 <section class="service-flow-group" data-flow-name="<?php echo htmlspecialchars($serviceName, ENT_QUOTES, 'UTF-8'); ?>" aria-labelledby="<?php echo $groupHeadingId; ?>">
     <div class="service-flow-overview-heading">
@@ -25,6 +64,28 @@ $groupHeadingId = 'flow-group-' . (int)$firstFlow['id'];
     include __DIR__ . '/customer_service_stage_dates.php';
     unset($dateInputPrefix);
     ?>
+    <div class="service-flow-visit-field">
+        <button type="button"
+                class="service-flow-visit-btn<?php echo $groupVisitCount > 0 ? ' has-visits' : ''; ?>"
+                data-service-name="<?php echo htmlspecialchars($serviceName, ENT_QUOTES, 'UTF-8'); ?>"
+                data-visit-scope="Overall Total Visits"
+                data-visits="<?php echo htmlspecialchars(json_encode($groupVisits, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), ENT_QUOTES, 'UTF-8'); ?>"
+                title="Click to view overall visit history for <?php echo htmlspecialchars($serviceName, ENT_QUOTES, 'UTF-8'); ?>">
+            <i class="fa fa-map-marker" aria-hidden="true"></i>
+            <span>Total Visits:</span>
+            <strong class="service-flow-visit-count"><?php echo $groupVisitCount; ?></strong>
+        </button>
+        <button type="button"
+                class="service-flow-visit-btn<?php echo $groupMonthVisitCount > 0 ? ' has-visits' : ''; ?>"
+                data-service-name="<?php echo htmlspecialchars($serviceName, ENT_QUOTES, 'UTF-8'); ?>"
+                data-visit-scope="This Month (<?php echo htmlspecialchars($runningMonthLabel, ENT_QUOTES, 'UTF-8'); ?>)"
+                data-visits="<?php echo htmlspecialchars(json_encode($groupMonthVisits, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), ENT_QUOTES, 'UTF-8'); ?>"
+                title="Click to view <?php echo htmlspecialchars($runningMonthLabel, ENT_QUOTES, 'UTF-8'); ?> visits for <?php echo htmlspecialchars($serviceName, ENT_QUOTES, 'UTF-8'); ?>">
+            <i class="fa fa-calendar-check-o" aria-hidden="true"></i>
+            <span>This Month:</span>
+            <strong class="service-flow-visit-count"><?php echo $groupMonthVisitCount; ?></strong>
+        </button>
+    </div>
     <?php if (!$isReadOnlyServiceType) { ?>
     <div class="service-flow-stage-field">
         <label class="sr-only" for="overview-stage-<?php echo (int)$firstFlow['id']; ?>">Add Service Stage</label>

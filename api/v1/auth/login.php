@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../helpers/cors.php';
 require_once (getenv('AITF_DB_BOOTSTRAP') ?: dirname(__DIR__, 3) . '/dbConnect.php');
 require_once __DIR__ . '/../helpers/identity.php';
+require_once __DIR__ . '/../helpers/incomplete_attendance.php';
 $rbacPath = dirname(__DIR__, 3) . '/include/rbac_helper.php';
 if (is_file($rbacPath)) require_once $rbacPath;
 
@@ -220,6 +221,7 @@ $responseData = [
         'system_name' => $matchedSystem['system_name'],
         'can_manage_tasks' => $canManageTasks,
         'can_delete_tasks' => $canDeleteTasks,
+        'can_resolve_incomplete' => canResolveIncompleteAttendance($userRole),
         'is_face_enrolled' => $isFaceEnrolled
     ]
 ];

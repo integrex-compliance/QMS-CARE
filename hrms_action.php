@@ -26,6 +26,18 @@ try {
         hrms_save_dashboard_access($db, (int)($_POST['viewer_id'] ?? 0), $targets, $_SESSION['id']);
         hrms_response(200, 'Dashboard access updated successfully.', true);
     }
+    if ($action === 'add_holiday') {
+        $holidays = hrms_save_holiday($db, (string)($_POST['holiday_date'] ?? ''), (string)($_POST['holiday_name'] ?? ''), (int)$_SESSION['id']);
+        http_response_code(200);
+        echo json_encode(['success' => true, 'message' => 'Paid holiday saved.', 'holidays' => $holidays]);
+        exit;
+    }
+    if ($action === 'delete_holiday') {
+        $holidays = hrms_delete_holiday($db, (int)($_POST['holiday_id'] ?? 0));
+        http_response_code(200);
+        echo json_encode(['success' => true, 'message' => 'Holiday removed.', 'holidays' => $holidays]);
+        exit;
+    }
     hrms_response(422, 'Invalid action.');
 } catch (InvalidArgumentException $e) {
     hrms_response(422, $e->getMessage());

@@ -24,6 +24,9 @@
 .my-projects-status.marketing { background: #fff7ed; color: #9a3412; }
 .my-projects-status.working { background: #e0f2fe; color: #075985; }
 .my-projects-role { display: block; font-size: 11px; margin: 3px 0; white-space: nowrap; }
+.my-projects-visit-btn { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--project-border); background: var(--project-soft); color: var(--project-muted); border-radius: 9999px; padding: 4px 10px; font-size: 11.5px; font-weight: 700; cursor: pointer; }
+.my-projects-visit-btn.has-visits { background: #dbeafe; border-color: #93c5fd; color: #1d4ed8; }
+.my-projects-visit-btn:hover { filter: brightness(0.96); }
 .my-projects-empty { padding: 48px 24px; text-align: center; color: var(--project-muted); }
 .my-projects-empty > i { font-size: 32px; color: #0284c7; margin-bottom: 10px; }
 .my-projects-empty h3 { color: var(--project-ink); font-size: 17px; font-weight: 600; }

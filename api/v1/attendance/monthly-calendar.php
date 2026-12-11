@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../helpers/cors.php';
 require_once __DIR__ . '/../helpers/auth_middleware.php';
 require_once __DIR__ . '/../helpers/intermediate_reporting.php';
+require_once __DIR__ . '/../helpers/incomplete_attendance.php';
 require_once dirname(__DIR__, 3) . '/include/hrms.php';
 
 date_default_timezone_set('Asia/Kolkata');
@@ -27,10 +28,22 @@ if ($year < 2000 || $year > 2100 || $month < 1 || $month > 12) {
 
 $startDate = sprintf('%04d-%02d-01', $year, $month);
 $endDate   = date('Y-m-t', strtotime($startDate));
+$todayDate = date('Y-m-d');
+
+ensureIncompleteAttendanceColumns($db);
+
+$uStmt = $policyDb->prepare('SELECT user_name FROM user WHERE user_id = ? LIMIT 1');
+$uStmt->execute([$targetUserId]);
+$targetUserName = trim((string)($uStmt->fetchColumn() ?: ''));
+if ($targetUserName === '') {
+    $targetUserName = 'User #' . $targetUserId;
+}
 
 // Fetch attendance records for this month
 $stmt = $db->prepare("
-    SELECT attendance_date, status, in_time, out_time, total_working_hours, remarks, punch_in_selfie_url, punch_out_selfie_url, in_latitude, in_longitude, in_address, out_latitude, out_longitude, out_address
+    SELECT attendance_date, status, in_time, out_time, total_working_hours, remarks,
+           is_manual_override, override_reason, override_by_user_id, override_by_name, override_by_role, override_at,
+           punch_in_selfie_url, punch_out_selfie_url, in_latitude, in_longitude, in_address, out_latitude, out_longitude, out_address
     FROM aitf_attendance
     WHERE user_id = :uid 
       AND system_code = :sys
@@ -53,13 +66,16 @@ $summary = [
     'late_days' => 0,
     'half_days' => 0,
     'leaves' => 0,
-    'holidays' => 0
+    'holidays' => 0,
+    'absent_days' => 0,
+    'incomplete_days' => 0,
 ];
 
 foreach ($rows as $r) {
     $dateKey = $r['attendance_date'];
-    $st = strtolower($r['status'] ?? 'present');
-    
+    $formatted = formatAttendanceCalendarRecord($r, $todayDate, $targetUserName);
+    $st = $formatted['status'];
+
     if ($st === 'present') {
         $summary['present_days']++;
     } elseif ($st === 'late') {
@@ -70,41 +86,16 @@ foreach ($rows as $r) {
         $summary['leaves']++;
     } elseif ($st === 'holiday') {
         $summary['holidays']++;
+    } elseif ($st === 'absent') {
+        $summary['absent_days']++;
+    } elseif ($st === 'incomplete') {
+        $summary['incomplete_days']++;
     }
-
-    $inAddr = trim($r['in_address'] ?? '');
-    if ($inAddr === '' && !empty($r['in_latitude']) && !empty($r['in_longitude'])) {
-        $inAddr = $r['in_latitude'] . ', ' . $r['in_longitude'];
-    }
-    if ($inAddr === '') $inAddr = null;
-
-    $outAddr = trim($r['out_address'] ?? '');
-    if ($outAddr === '' && !empty($r['out_latitude']) && !empty($r['out_longitude'])) {
-        $outAddr = $r['out_latitude'] . ', ' . $r['out_longitude'];
-    }
-    if ($outAddr === '') $outAddr = null;
 
     $dayReports = $intermediateReportsByDate[$dateKey] ?? [];
-    $records[$dateKey] = [
-        'status' => $st,
-        'label' => ucfirst($st),
-        'in_time' => !empty($r['in_time']) ? date('h:i A', strtotime($r['in_time'])) : '--',
-        'out_time' => !empty($r['out_time']) ? date('h:i A', strtotime($r['out_time'])) : '--',
-        'working_hours' => (float)$r['total_working_hours'],
-        'note' => $r['remarks'] ?? '',
-        'punch_in_selfie_url' => $r['punch_in_selfie_url'] ?? '',
-        'punch_out_selfie_url' => $r['punch_out_selfie_url'] ?? '',
-        'in_address' => $inAddr,
-        'clock_in_location' => $inAddr,
-        'in_latitude' => $r['in_latitude'] !== null ? (float)$r['in_latitude'] : null,
-        'in_longitude' => $r['in_longitude'] !== null ? (float)$r['in_longitude'] : null,
-        'out_address' => $outAddr,
-        'clock_out_location' => $outAddr,
-        'out_latitude' => $r['out_latitude'] !== null ? (float)$r['out_latitude'] : null,
-        'out_longitude' => $r['out_longitude'] !== null ? (float)$r['out_longitude'] : null,
-        'intermediate_reports' => $dayReports,
-        'intermediate_reports_count' => count($dayReports),
-    ];
+    $formatted['intermediate_reports'] = $dayReports;
+    $formatted['intermediate_reports_count'] = count($dayReports);
+    $records[$dateKey] = $formatted;
 }
 
 $weekoffDay = hrms_weekoff_day($policyDb);
@@ -117,6 +108,7 @@ jsonResponse(true, "Monthly calendar fetched", [
     'year' => $year,
     'month' => $month,
     'user_id' => $targetUserId,
+    'can_resolve_incomplete' => canResolveIncompleteAttendance($user['role'] ?? ''),
     'records' => $records,
     'summary' => $summary
 ], 200);

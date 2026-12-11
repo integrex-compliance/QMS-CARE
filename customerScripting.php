@@ -539,6 +539,56 @@ if (data[0]['tax_type'] === "CGST_SGST") {
             });
         });
 
+        // Open Visit History Modal from Service Group Header or Total/This Month Visit field
+        $(document.body).on('click', '.service-flow-visit-btn', function () {
+            var $btn = $(this);
+            var serviceName = $btn.attr('data-service-name') || 'Service';
+            var visitScope = $btn.attr('data-visit-scope') || 'Visit History';
+            var visits = [];
+            try {
+                visits = JSON.parse($btn.attr('data-visits') || '[]');
+            } catch (err) {
+                visits = [];
+            }
+
+            function escVisitHtml(val) {
+                return $('<div>').text(val == null ? '' : String(val)).html();
+            }
+
+            $('#serviceVisitHistoryModalTitle').html('<i class="fa fa-map-marker"></i> ' + escVisitHtml(serviceName) + ' — ' + escVisitHtml(visitScope) + ' (' + visits.length + ')');
+            $('#serviceVisitHistorySubtitle').text(visitScope + ' recorded for ' + serviceName);
+
+            if (!visits.length) {
+                $('#serviceVisitHistoryBody').html('<div style="padding: 18px; text-align: center; color: #64748b; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;">No visits recorded for ' + escVisitHtml(visitScope) + ' (' + escVisitHtml(serviceName) + ').</div>');
+            } else {
+                var rowsHtml = '<div class="table-responsive"><table class="table table-bordered table-hover" style="margin: 0; font-size: 12px;">' +
+                    '<thead><tr style="background: #f8fafc;">' +
+                    '<th style="width: 44px; text-align: center;">#</th>' +
+                    '<th style="width: 110px;">Date</th>' +
+                    '<th style="width: 90px;">Time</th>' +
+                    '<th style="width: 90px;">Stage</th>' +
+                    '<th style="width: 150px;">Visited By</th>' +
+                    '<th>Location / Address</th>' +
+                    '</tr></thead><tbody>';
+                for (var i = 0; i < visits.length; i++) {
+                    var v = visits[i];
+                    var roleText = v.visitor_role ? ' <small style="color:#64748b;">(' + escVisitHtml(v.visitor_role) + ')</small>' : '';
+                    rowsHtml += '<tr>' +
+                        '<td style="text-align:center; font-weight:600;">' + (i + 1) + '</td>' +
+                        '<td><strong>' + escVisitHtml(v.date || '--') + '</strong></td>' +
+                        '<td style="color:#1d4ed8; font-weight:700;">' + escVisitHtml(v.time || '--') + '</td>' +
+                        '<td>' + escVisitHtml(v.service_type || '--') + '</td>' +
+                        '<td><strong>' + escVisitHtml(v.visited_by || '--') + '</strong>' + roleText + '</td>' +
+                        '<td>' + escVisitHtml(v.address || '--') + '</td>' +
+                        '</tr>';
+                }
+                rowsHtml += '</tbody></table></div>';
+                $('#serviceVisitHistoryBody').html(rowsHtml);
+            }
+
+            $('#serviceVisitHistoryModal').modal('show');
+        });
+
         // Auto-expand CB section if user clicks Add External Party Row or MS button
         $(document.body).on('click', '.cbAddLink, .cbAddLinkForAdmin', function () {
             var $parentBlock = $(this).closest('.servicebox-data, .servicebox');
