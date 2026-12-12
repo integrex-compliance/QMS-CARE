@@ -17,21 +17,101 @@ function payroll_ensure_schema(PDO $db): void {
     $isMysql = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
     $autoInc = $isMysql ? 'INT NOT NULL AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
     $engine = $isMysql ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4' : '';
+    $docIndex = $isMysql ? ', INDEX idx_emp_doc_user (user_id)' : '';
 
     $db->exec("CREATE TABLE IF NOT EXISTS aitf_employee_payroll_info (
         user_id INT NOT NULL PRIMARY KEY,
+        full_name VARCHAR(150) NULL,
         employee_code VARCHAR(64) NULL,
         designation VARCHAR(150) NULL,
         department VARCHAR(150) NULL,
         joining_date DATE NULL,
         monthly_basic_salary DECIMAL(12,2) NOT NULL DEFAULT 0.00,
         payment_mode VARCHAR(50) NULL,
+        mobile_no VARCHAR(50) NULL,
+        alternate_contact VARCHAR(50) NULL,
+        email_addresses VARCHAR(255) NULL,
+        current_street VARCHAR(255) NULL,
+        current_city VARCHAR(100) NULL,
+        current_state VARCHAR(100) NULL,
+        current_pincode VARCHAR(20) NULL,
+        current_country VARCHAR(100) NULL,
+        same_as_current_address TINYINT(1) NOT NULL DEFAULT 0,
+        permanent_street VARCHAR(255) NULL,
+        permanent_city VARCHAR(100) NULL,
+        permanent_state VARCHAR(100) NULL,
+        permanent_pincode VARCHAR(20) NULL,
+        permanent_country VARCHAR(100) NULL,
+        date_of_birth DATE NULL,
+        pan_no VARCHAR(32) NULL,
+        uan_pf_no VARCHAR(64) NULL,
+        emergency_contact VARCHAR(255) NULL,
+        blood_group VARCHAR(20) NULL,
+        medical_conditions TEXT NULL,
+        bank_account_holder VARCHAR(150) NULL,
         bank_name VARCHAR(150) NULL,
         bank_account_no VARCHAR(64) NULL,
         bank_ifsc VARCHAR(32) NULL,
-        pan_no VARCHAR(32) NULL,
+        bank_account_type VARCHAR(50) NULL,
         updated_by INT NOT NULL DEFAULT 0,
         updated_at DATETIME NOT NULL
+    )" . $engine);
+
+    // Ensure new columns exist on already-created tables (MySQL & SQLite)
+    $extraColumns = [
+        'full_name' => 'VARCHAR(150) NULL',
+        'mobile_no' => 'VARCHAR(50) NULL',
+        'alternate_contact' => 'VARCHAR(50) NULL',
+        'email_addresses' => 'VARCHAR(255) NULL',
+        'current_street' => 'VARCHAR(255) NULL',
+        'current_city' => 'VARCHAR(100) NULL',
+        'current_state' => 'VARCHAR(100) NULL',
+        'current_pincode' => 'VARCHAR(20) NULL',
+        'current_country' => 'VARCHAR(100) NULL',
+        'same_as_current_address' => 'TINYINT(1) NOT NULL DEFAULT 0',
+        'permanent_street' => 'VARCHAR(255) NULL',
+        'permanent_city' => 'VARCHAR(100) NULL',
+        'permanent_state' => 'VARCHAR(100) NULL',
+        'permanent_pincode' => 'VARCHAR(20) NULL',
+        'permanent_country' => 'VARCHAR(100) NULL',
+        'date_of_birth' => 'DATE NULL',
+        'uan_pf_no' => 'VARCHAR(64) NULL',
+        'emergency_contact' => 'VARCHAR(255) NULL',
+        'blood_group' => 'VARCHAR(20) NULL',
+        'medical_conditions' => 'TEXT NULL',
+        'bank_account_holder' => 'VARCHAR(150) NULL',
+        'bank_account_type' => 'VARCHAR(50) NULL',
+    ];
+    $existingCols = [];
+    if ($isMysql) {
+        foreach ($db->query('SHOW COLUMNS FROM aitf_employee_payroll_info') as $colRow) {
+            $existingCols[strtolower((string)$colRow['Field'])] = true;
+        }
+    } else {
+        foreach ($db->query('PRAGMA table_info(aitf_employee_payroll_info)') as $colRow) {
+            $existingCols[strtolower((string)$colRow['name'])] = true;
+        }
+    }
+    foreach ($extraColumns as $colName => $colDef) {
+        if (!isset($existingCols[$colName])) {
+            $db->exec("ALTER TABLE aitf_employee_payroll_info ADD COLUMN {$colName} {$colDef}");
+        }
+    }
+
+    $db->exec("CREATE TABLE IF NOT EXISTS aitf_employee_documents (
+        id {$autoInc},
+        user_id INT NOT NULL,
+        document_type VARCHAR(50) NOT NULL,
+        custom_name VARCHAR(150) NULL,
+        document_label VARCHAR(180) NOT NULL,
+        original_name VARCHAR(255) NOT NULL,
+        stored_name VARCHAR(255) NOT NULL,
+        file_path VARCHAR(500) NOT NULL,
+        file_ext VARCHAR(20) NOT NULL,
+        mime_type VARCHAR(120) NULL,
+        file_size INT NOT NULL DEFAULT 0,
+        uploaded_by INT NOT NULL DEFAULT 0,
+        uploaded_at DATETIME NOT NULL{$docIndex}
     )" . $engine);
 
     $db->exec("CREATE TABLE IF NOT EXISTS aitf_employee_payroll_components (
@@ -69,68 +149,342 @@ function payroll_get_employee_info(PDO $db, int $userId, array $userRow = []): a
 
     return [
         'user_id' => $userId,
+        'full_name' => (string)($row['full_name'] ?? ($userRow['user_name'] ?? '')),
         'employee_code' => (string)($row['employee_code'] ?? ($userRow['e_id'] ?? '')),
         'designation' => (string)($row['designation'] ?? ($userRow['designation_assigned'] ?? '')),
         'department' => (string)($row['department'] ?? ''),
         'joining_date' => (string)($row['joining_date'] ?? ''),
         'monthly_basic_salary' => isset($row['monthly_basic_salary']) ? (float)$row['monthly_basic_salary'] : 0.0,
         'payment_mode' => (string)($row['payment_mode'] ?? 'Bank Transfer'),
+        'mobile_no' => (string)($row['mobile_no'] ?? ($userRow['contact_no'] ?? '')),
+        'alternate_contact' => (string)($row['alternate_contact'] ?? ''),
+        'email_addresses' => (string)($row['email_addresses'] ?? ($userRow['email_id'] ?? '')),
+        'current_street' => (string)($row['current_street'] ?? ''),
+        'current_city' => (string)($row['current_city'] ?? ''),
+        'current_state' => (string)($row['current_state'] ?? ''),
+        'current_pincode' => (string)($row['current_pincode'] ?? ''),
+        'current_country' => (string)($row['current_country'] ?? ''),
+        'same_as_current_address' => !empty($row['same_as_current_address']) ? 1 : 0,
+        'permanent_street' => (string)($row['permanent_street'] ?? ''),
+        'permanent_city' => (string)($row['permanent_city'] ?? ''),
+        'permanent_state' => (string)($row['permanent_state'] ?? ''),
+        'permanent_pincode' => (string)($row['permanent_pincode'] ?? ''),
+        'permanent_country' => (string)($row['permanent_country'] ?? ''),
+        'date_of_birth' => (string)($row['date_of_birth'] ?? ''),
+        'pan_no' => (string)($row['pan_no'] ?? ''),
+        'uan_pf_no' => (string)($row['uan_pf_no'] ?? ''),
+        'emergency_contact' => (string)($row['emergency_contact'] ?? ''),
+        'blood_group' => (string)($row['blood_group'] ?? ''),
+        'medical_conditions' => (string)($row['medical_conditions'] ?? ''),
+        'bank_account_holder' => (string)($row['bank_account_holder'] ?? ''),
         'bank_name' => (string)($row['bank_name'] ?? ''),
         'bank_account_no' => (string)($row['bank_account_no'] ?? ''),
         'bank_ifsc' => (string)($row['bank_ifsc'] ?? ''),
-        'pan_no' => (string)($row['pan_no'] ?? ''),
+        'bank_account_type' => (string)($row['bank_account_type'] ?? ''),
         'updated_at' => (string)($row['updated_at'] ?? ''),
     ];
 }
 
 function payroll_save_employee_info(PDO $db, int $userId, array $input, int $actorId): array {
     payroll_ensure_schema($db);
-    $basicSalary = round(max(0.0, (float)($input['monthly_basic_salary'] ?? 0)), 2);
-    $joiningDate = trim((string)($input['joining_date'] ?? ''));
-    if ($joiningDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $joiningDate)) {
-        throw new InvalidArgumentException('Invalid joining date format (YYYY-MM-DD).');
-    }
 
-    $fields = [
-        'employee_code' => mb_substr(trim((string)($input['employee_code'] ?? '')), 0, 64),
-        'designation' => mb_substr(trim((string)($input['designation'] ?? '')), 0, 150),
-        'department' => mb_substr(trim((string)($input['department'] ?? '')), 0, 150),
-        'joining_date' => $joiningDate !== '' ? $joiningDate : null,
-        'monthly_basic_salary' => $basicSalary,
-        'payment_mode' => mb_substr(trim((string)($input['payment_mode'] ?? 'Bank Transfer')), 0, 50),
-        'bank_name' => mb_substr(trim((string)($input['bank_name'] ?? '')), 0, 150),
-        'bank_account_no' => mb_substr(trim((string)($input['bank_account_no'] ?? '')), 0, 64),
-        'bank_ifsc' => strtoupper(mb_substr(trim((string)($input['bank_ifsc'] ?? '')), 0, 32)),
-        'pan_no' => strtoupper(mb_substr(trim((string)($input['pan_no'] ?? '')), 0, 32)),
+    $existingStmt = $db->prepare('SELECT * FROM aitf_employee_payroll_info WHERE user_id = ? LIMIT 1');
+    $existingStmt->execute([$userId]);
+    $existing = $existingStmt->fetch(PDO::FETCH_ASSOC);
+
+    $strSpec = [
+        'full_name' => [150, null],
+        'employee_code' => [64, null],
+        'designation' => [150, null],
+        'department' => [150, null],
+        'payment_mode' => [50, null],
+        'mobile_no' => [50, null],
+        'alternate_contact' => [50, null],
+        'email_addresses' => [255, null],
+        'current_street' => [255, null],
+        'current_city' => [100, null],
+        'current_state' => [100, null],
+        'current_pincode' => [20, null],
+        'current_country' => [100, null],
+        'permanent_street' => [255, null],
+        'permanent_city' => [100, null],
+        'permanent_state' => [100, null],
+        'permanent_pincode' => [20, null],
+        'permanent_country' => [100, null],
+        'pan_no' => [32, 'upper'],
+        'uan_pf_no' => [64, null],
+        'emergency_contact' => [255, null],
+        'blood_group' => [20, null],
+        'medical_conditions' => [1000, null],
+        'bank_account_holder' => [150, null],
+        'bank_name' => [150, null],
+        'bank_account_no' => [64, null],
+        'bank_ifsc' => [32, 'upper'],
+        'bank_account_type' => [50, null],
     ];
 
-    $now = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d H:i:s');
-    $exists = $db->prepare('SELECT 1 FROM aitf_employee_payroll_info WHERE user_id = ?');
-    $exists->execute([$userId]);
-    if ($exists->fetchColumn()) {
-        $stmt = $db->prepare('UPDATE aitf_employee_payroll_info
-            SET employee_code = ?, designation = ?, department = ?, joining_date = ?,
-                monthly_basic_salary = ?, payment_mode = ?, bank_name = ?,
-                bank_account_no = ?, bank_ifsc = ?, pan_no = ?, updated_by = ?, updated_at = ?
-            WHERE user_id = ?');
-        $stmt->execute([
-            $fields['employee_code'], $fields['designation'], $fields['department'], $fields['joining_date'],
-            $fields['monthly_basic_salary'], $fields['payment_mode'], $fields['bank_name'],
-            $fields['bank_account_no'], $fields['bank_ifsc'], $fields['pan_no'], $actorId, $now, $userId
-        ]);
+    $fields = [];
+    foreach ($strSpec as $col => [$maxLen, $transform]) {
+        if (array_key_exists($col, $input)) {
+            $val = mb_substr(trim((string)$input[$col]), 0, $maxLen);
+            if ($transform === 'upper') {
+                $val = strtoupper($val);
+            }
+            $fields[$col] = $val;
+        } elseif ($existing) {
+            $fields[$col] = $existing[$col];
+        } else {
+            $fields[$col] = ($col === 'payment_mode') ? 'Bank Transfer' : null;
+        }
+    }
+
+    if (array_key_exists('monthly_basic_salary', $input)) {
+        $fields['monthly_basic_salary'] = round(max(0.0, (float)$input['monthly_basic_salary']), 2);
+    } elseif ($existing) {
+        $fields['monthly_basic_salary'] = round(max(0.0, (float)$existing['monthly_basic_salary']), 2);
     } else {
-        $stmt = $db->prepare('INSERT INTO aitf_employee_payroll_info
-            (user_id, employee_code, designation, department, joining_date, monthly_basic_salary,
-             payment_mode, bank_name, bank_account_no, bank_ifsc, pan_no, updated_by, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-        $stmt->execute([
-            $userId, $fields['employee_code'], $fields['designation'], $fields['department'], $fields['joining_date'],
-            $fields['monthly_basic_salary'], $fields['payment_mode'], $fields['bank_name'],
-            $fields['bank_account_no'], $fields['bank_ifsc'], $fields['pan_no'], $actorId, $now
-        ]);
+        $fields['monthly_basic_salary'] = 0.0;
+    }
+
+    foreach (['joining_date' => 'joining date', 'date_of_birth' => 'date of birth'] as $dateCol => $dateLabel) {
+        if (array_key_exists($dateCol, $input)) {
+            $dVal = trim((string)$input[$dateCol]);
+            if ($dVal !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $dVal)) {
+                throw new InvalidArgumentException("Invalid {$dateLabel} format (YYYY-MM-DD).");
+            }
+            $fields[$dateCol] = $dVal !== '' ? $dVal : null;
+        } elseif ($existing) {
+            $fields[$dateCol] = $existing[$dateCol];
+        } else {
+            $fields[$dateCol] = null;
+        }
+    }
+
+    if (array_key_exists('same_as_current_address', $input)) {
+        $rawFlag = strtolower(trim((string)$input['same_as_current_address']));
+        $fields['same_as_current_address'] = in_array($rawFlag, ['1', 'true', 'on', 'yes'], true) ? 1 : 0;
+    } elseif ($existing) {
+        $fields['same_as_current_address'] = !empty($existing['same_as_current_address']) ? 1 : 0;
+    } else {
+        $fields['same_as_current_address'] = 0;
+    }
+
+    if ($fields['same_as_current_address'] === 1) {
+        $fields['permanent_street'] = $fields['current_street'];
+        $fields['permanent_city'] = $fields['current_city'];
+        $fields['permanent_state'] = $fields['current_state'];
+        $fields['permanent_pincode'] = $fields['current_pincode'];
+        $fields['permanent_country'] = $fields['current_country'];
+    }
+
+    $now = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d H:i:s');
+    $cols = array_keys($fields);
+
+    if ($existing) {
+        $setSql = implode(', ', array_map(fn($c) => "{$c} = ?", $cols));
+        $stmt = $db->prepare("UPDATE aitf_employee_payroll_info SET {$setSql}, updated_by = ?, updated_at = ? WHERE user_id = ?");
+        $params = array_values($fields);
+        $params[] = $actorId;
+        $params[] = $now;
+        $params[] = $userId;
+        $stmt->execute($params);
+    } else {
+        $colSql = implode(', ', $cols);
+        $phSql = implode(', ', array_fill(0, count($cols), '?'));
+        $stmt = $db->prepare("INSERT INTO aitf_employee_payroll_info (user_id, {$colSql}, updated_by, updated_at) VALUES (?, {$phSql}, ?, ?)");
+        $params = array_merge([$userId], array_values($fields), [$actorId, $now]);
+        $stmt->execute($params);
     }
 
     return payroll_get_employee_info($db, $userId);
+}
+
+function payroll_document_types(): array {
+    return [
+        'aadhaar_card' => 'Aadhaar Card',
+        'pan_card' => 'PAN Card',
+        'bank_account' => 'Bank Account',
+        'basic_document' => 'Basic Document',
+        'other' => 'Other',
+    ];
+}
+
+function payroll_resolve_document_label(string $docType, string $customName = ''): array {
+    $types = payroll_document_types();
+    $cleanType = strtolower(trim($docType));
+    if (!isset($types[$cleanType])) {
+        throw new InvalidArgumentException('Invalid document type selected.');
+    }
+    $cleanCustom = mb_substr(trim($customName), 0, 150);
+    if ($cleanType === 'other') {
+        if ($cleanCustom === '') {
+            throw new InvalidArgumentException('Please enter a document name for "Other" document type.');
+        }
+        return ['type' => $cleanType, 'custom_name' => $cleanCustom, 'label' => $cleanCustom];
+    }
+    return ['type' => $cleanType, 'custom_name' => '', 'label' => $types[$cleanType]];
+}
+
+function payroll_get_documents(PDO $db, int $userId): array {
+    payroll_ensure_schema($db);
+    $stmt = $db->prepare('SELECT id, user_id, document_type, custom_name, document_label, original_name, stored_name, file_path, file_ext, mime_type, file_size, uploaded_by, uploaded_at
+        FROM aitf_employee_documents
+        WHERE user_id = ?
+        ORDER BY id DESC');
+    $stmt->execute([$userId]);
+    $rows = [];
+    while ($r = $stmt->fetch(PDO::FETCH_ASSOC)) {
+        $rows[] = [
+            'id' => (int)$r['id'],
+            'user_id' => (int)$r['user_id'],
+            'document_type' => (string)$r['document_type'],
+            'custom_name' => (string)($r['custom_name'] ?? ''),
+            'document_label' => (string)$r['document_label'],
+            'original_name' => (string)$r['original_name'],
+            'stored_name' => (string)$r['stored_name'],
+            'file_path' => (string)$r['file_path'],
+            'file_ext' => (string)$r['file_ext'],
+            'mime_type' => (string)($r['mime_type'] ?? ''),
+            'file_size' => (int)$r['file_size'],
+            'uploaded_by' => (int)$r['uploaded_by'],
+            'uploaded_at' => (string)$r['uploaded_at'],
+        ];
+    }
+    return $rows;
+}
+
+function payroll_get_document_by_id(PDO $db, int $userId, int $docId): ?array {
+    payroll_ensure_schema($db);
+    $stmt = $db->prepare('SELECT * FROM aitf_employee_documents WHERE id = ? AND user_id = ? LIMIT 1');
+    $stmt->execute([$docId, $userId]);
+    $r = $stmt->fetch(PDO::FETCH_ASSOC);
+    return $r ?: null;
+}
+
+function payroll_save_document_record(PDO $db, int $userId, array $docData, int $actorId): array {
+    payroll_ensure_schema($db);
+    $now = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d H:i:s');
+    $stmt = $db->prepare('INSERT INTO aitf_employee_documents
+        (user_id, document_type, custom_name, document_label, original_name, stored_name, file_path, file_ext, mime_type, file_size, uploaded_by, uploaded_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    $stmt->execute([
+        $userId,
+        $docData['document_type'],
+        $docData['custom_name'] !== '' ? $docData['custom_name'] : null,
+        $docData['document_label'],
+        $docData['original_name'],
+        $docData['stored_name'],
+        $docData['file_path'],
+        $docData['file_ext'],
+        $docData['mime_type'],
+        (int)$docData['file_size'],
+        $actorId,
+        $now,
+    ]);
+    $newId = (int)$db->lastInsertId();
+    return payroll_get_document_by_id($db, $userId, $newId) ?: [];
+}
+
+function payroll_upload_employee_document(PDO $db, int $userId, string $docType, string $customName, array $file, int $actorId, ?string $projectRoot = null): array {
+    $resolved = payroll_resolve_document_label($docType, $customName);
+
+    if (empty($file) || !isset($file['error'])) {
+        throw new InvalidArgumentException('Please select a file to attach.');
+    }
+    if ((int)$file['error'] === UPLOAD_ERR_INI_SIZE || (int)$file['error'] === UPLOAD_ERR_FORM_SIZE) {
+        throw new InvalidArgumentException('File exceeds maximum allowed upload size.');
+    }
+    if ((int)$file['error'] !== UPLOAD_ERR_OK || empty($file['tmp_name'])) {
+        throw new InvalidArgumentException('File upload failed. Please try again.');
+    }
+
+    $maxBytes = 15 * 1024 * 1024;
+    $size = (int)($file['size'] ?? 0);
+    if ($size <= 0) {
+        throw new InvalidArgumentException('Uploaded file is empty.');
+    }
+    if ($size > $maxBytes) {
+        throw new InvalidArgumentException('File size must not exceed 15 MB.');
+    }
+
+    $origName = basename((string)($file['name'] ?? 'document'));
+    $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
+    $allowedExts = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'doc', 'docx', 'xls', 'xlsx', 'txt'];
+    if ($ext === '' || !in_array($ext, $allowedExts, true)) {
+        throw new InvalidArgumentException('Allowed file types: PDF, JPG, JPEG, PNG, WEBP, DOC, DOCX, XLS, XLSX, TXT.');
+    }
+
+    $mimeType = (string)($file['type'] ?? 'application/octet-stream');
+    if (function_exists('finfo_open') && is_file($file['tmp_name'])) {
+        $finfo = finfo_open(FILEINFO_MIME_TYPE);
+        if ($finfo) {
+            $detected = finfo_file($finfo, $file['tmp_name']);
+            finfo_close($finfo);
+            if ($detected) {
+                $mimeType = $detected;
+            }
+        }
+    }
+
+    $root = $projectRoot ? rtrim($projectRoot, "/\\") : dirname(__DIR__);
+    $relDir = 'uploads/employee_docs/' . $userId . '/';
+    $absDir = $root . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'employee_docs' . DIRECTORY_SEPARATOR . $userId . DIRECTORY_SEPARATOR;
+    if (!is_dir($absDir) && !mkdir($absDir, 0775, true) && !is_dir($absDir)) {
+        throw new RuntimeException('Unable to create document upload directory.');
+    }
+
+    // Protect upload directory from direct web execution/listing
+    $htaccessPath = $root . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'employee_docs' . DIRECTORY_SEPARATOR . '.htaccess';
+    if (!file_exists($htaccessPath)) {
+        @file_put_contents($htaccessPath, "Options -Indexes\n<IfModule mod_authz_core.c>\n    Require all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\n    Deny from all\n</IfModule>\n");
+    }
+
+    $safeBase = preg_replace('/[^A-Za-z0-9._-]/', '_', pathinfo($origName, PATHINFO_FILENAME));
+    if ($safeBase === '' || $safeBase === null) {
+        $safeBase = 'document';
+    }
+    $safeBase = substr($safeBase, 0, 80);
+    $storedName = time() . '_' . substr(md5(uniqid('', true)), 0, 8) . '_' . $safeBase . '.' . $ext;
+    $absTarget = $absDir . $storedName;
+
+    $moved = is_uploaded_file($file['tmp_name'])
+        ? move_uploaded_file($file['tmp_name'], $absTarget)
+        : (defined('PHPUNIT_TEST_ALLOW_LOCAL_FILE_MOVE') && copy($file['tmp_name'], $absTarget));
+    if (!$moved) {
+        throw new RuntimeException('Could not save uploaded document to disk.');
+    }
+
+    return payroll_save_document_record($db, $userId, [
+        'document_type' => $resolved['type'],
+        'custom_name' => $resolved['custom_name'],
+        'document_label' => $resolved['label'],
+        'original_name' => mb_substr($origName, 0, 255),
+        'stored_name' => $storedName,
+        'file_path' => $relDir . $storedName,
+        'file_ext' => $ext,
+        'mime_type' => mb_substr($mimeType, 0, 120),
+        'file_size' => $size,
+    ], $actorId);
+}
+
+function payroll_delete_document(PDO $db, int $userId, int $docId, ?string $projectRoot = null): bool {
+    payroll_ensure_schema($db);
+    $row = payroll_get_document_by_id($db, $userId, $docId);
+    if (!$row) {
+        return false;
+    }
+    $del = $db->prepare('DELETE FROM aitf_employee_documents WHERE id = ? AND user_id = ?');
+    $del->execute([$docId, $userId]);
+
+    $relPath = (string)($row['file_path'] ?? '');
+    if (strpos($relPath, 'uploads/employee_docs/' . $userId . '/') === 0) {
+        $root = $projectRoot ? rtrim($projectRoot, "/\\") : dirname(__DIR__);
+        $absPath = $root . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relPath);
+        if (is_file($absPath)) {
+            @unlink($absPath);
+        }
+    }
+    return true;
 }
 
 function payroll_get_components(PDO $db, int $userId, string $monthYm): array {

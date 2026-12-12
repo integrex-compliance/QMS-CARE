@@ -17,6 +17,8 @@ $payrollInitialData = payroll_calculate_month(
     is_array($userRow) ? $userRow : []
 );
 $empInfo = $payrollInitialData['employee_info'];
+$empDocuments = payroll_get_documents($db, $payrollTargetUid);
+$empDocTypes = payroll_document_types();
 ?>
 
 <style>
@@ -302,6 +304,174 @@ $empInfo = $payrollInitialData['employee_info'];
         align-items: center;
         gap: 6px;
     }
+    .payroll-emp-group {
+        margin-top: 22px;
+    }
+    .payroll-emp-group:first-child {
+        margin-top: 0;
+    }
+    .payroll-emp-group-hdr {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+        font-size: 12px;
+        font-weight: 800;
+        color: #1e3a8a;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        padding-bottom: 7px;
+        margin-bottom: 13px;
+        border-bottom: 1.5px solid #e2e8f0;
+    }
+    .payroll-emp-group-hdr i {
+        color: #2563eb;
+    }
+    .payroll-field .form-control[readonly] {
+        background: #f1f5f9;
+        color: #475569;
+        cursor: not-allowed;
+    }
+    @media (min-width: 768px) {
+        .payroll-field.is-span-2 {
+            grid-column: span 2;
+        }
+    }
+    .payroll-address-split {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        gap: 16px;
+    }
+    .payroll-address-card {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 14px;
+    }
+    .payroll-address-card-hdr {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-bottom: 12px;
+        padding-bottom: 8px;
+        border-bottom: 1px solid #e2e8f0;
+    }
+    .payroll-address-card-title {
+        font-size: 12px;
+        font-weight: 700;
+        color: #0f172a;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+    }
+    .payroll-same-addr-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        margin: 0;
+        font-size: 12px;
+        font-weight: 600;
+        color: #1e3a8a;
+        cursor: pointer;
+        user-select: none;
+    }
+    .payroll-same-addr-label input[type="checkbox"] {
+        margin: 0;
+        width: 15px;
+        height: 15px;
+        cursor: pointer;
+    }
+    .payroll-address-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 11px;
+    }
+    .payroll-address-grid .is-full {
+        grid-column: 1 / -1;
+    }
+    .payroll-docs-section {
+        margin-top: 18px;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        overflow: hidden;
+        background: #ffffff;
+    }
+    .payroll-docs-hdr {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 10px;
+        padding: 11px 15px;
+        background: #f8fafc;
+        border-bottom: 1px solid #e2e8f0;
+    }
+    .payroll-docs-hdr h4 {
+        margin: 0;
+        font-size: 13px;
+        font-weight: 700;
+        color: #0f172a;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+    }
+    .payroll-docs-body {
+        padding: 14px;
+    }
+    .payroll-doc-pending-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        margin-bottom: 14px;
+    }
+    .payroll-doc-pending-row {
+        display: grid;
+        grid-template-columns: minmax(170px, 1.1fr) minmax(170px, 1.2fr) minmax(210px, 1.5fr) auto;
+        gap: 10px;
+        align-items: end;
+        background: #eff6ff;
+        border: 1px dashed #93c5fd;
+        border-radius: 8px;
+        padding: 11px 12px;
+    }
+    @media (max-width: 900px) {
+        .payroll-doc-pending-row {
+            grid-template-columns: 1fr;
+            align-items: stretch;
+        }
+    }
+    .payroll-doc-pending-row .payroll-field label {
+        margin-bottom: 4px;
+    }
+    .payroll-doc-type-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 3px 9px;
+        border-radius: 999px;
+        font-size: 11.5px;
+        font-weight: 700;
+        background: #eff6ff;
+        color: #1e40af;
+        border: 1px solid #bfdbfe;
+        white-space: nowrap;
+    }
+    .payroll-doc-type-badge.is-other {
+        background: #f5f3ff;
+        color: #5b21b6;
+        border-color: #ddd6fe;
+    }
+    .payroll-docs-empty {
+        text-align: center;
+        padding: 16px 12px;
+        font-size: 12.5px;
+        color: #64748b;
+        background: #f8fafc;
+        border: 1px dashed #cbd5e1;
+        border-radius: 8px;
+    }
 </style>
 
 <div id="payrollFloatingToast" class="payroll-toast-floating" role="status" aria-live="polite"></div>
@@ -321,74 +491,301 @@ $empInfo = $payrollInitialData['employee_info'];
     </div>
     <div class="payroll-section-body">
         <form id="payrollEmployeeInfoForm">
-            <div class="payroll-form-grid">
-                <div class="payroll-field is-highlight">
-                    <label for="payrollBasicSalary">Monthly Basic Salary (₹) *</label>
-                    <input type="number" step="0.01" min="0" class="form-control" id="payrollBasicSalary" name="monthly_basic_salary"
-                           value="<?php echo htmlspecialchars((string)$empInfo['monthly_basic_salary'], ENT_QUOTES, 'UTF-8'); ?>"
-                           placeholder="e.g. 35000" required>
+            <!-- 1. Basic & Employment Details -->
+            <div class="payroll-emp-group">
+                <div class="payroll-emp-group-hdr">
+                    <span><i class="fa fa-id-badge"></i> Basic &amp; Employment Details</span>
                 </div>
-                <div class="payroll-field">
-                    <label for="payrollEmpCode">Employee ID / Code</label>
-                    <input type="text" class="form-control" id="payrollEmpCode" name="employee_code"
-                           value="<?php echo htmlspecialchars($empInfo['employee_code'], ENT_QUOTES, 'UTF-8'); ?>"
-                           placeholder="e.g. EMP-001">
-                </div>
-                <div class="payroll-field">
-                    <label for="payrollDesignation">Designation</label>
-                    <input type="text" class="form-control" id="payrollDesignation" name="designation"
-                           value="<?php echo htmlspecialchars($empInfo['designation'], ENT_QUOTES, 'UTF-8'); ?>"
-                           placeholder="e.g. Lead Consultant">
-                </div>
-                <div class="payroll-field">
-                    <label for="payrollDepartment">Department</label>
-                    <input type="text" class="form-control" id="payrollDepartment" name="department"
-                           value="<?php echo htmlspecialchars($empInfo['department'], ENT_QUOTES, 'UTF-8'); ?>"
-                           placeholder="e.g. Consulting / Audit">
-                </div>
-                <div class="payroll-field">
-                    <label for="payrollJoiningDate">Date of Joining</label>
-                    <input type="date" class="form-control" id="payrollJoiningDate" name="joining_date"
-                           value="<?php echo htmlspecialchars($empInfo['joining_date'], ENT_QUOTES, 'UTF-8'); ?>">
-                </div>
-                <div class="payroll-field">
-                    <label for="payrollPaymentMode">Payment Mode</label>
-                    <select class="form-control" id="payrollPaymentMode" name="payment_mode">
-                        <?php foreach (['Bank Transfer', 'Cheque', 'Cash', 'UPI'] as $pm): ?>
-                            <option value="<?php echo $pm; ?>" <?php echo ($empInfo['payment_mode'] === $pm) ? 'selected' : ''; ?>><?php echo $pm; ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-                <div class="payroll-field">
-                    <label for="payrollBankName">Bank Name</label>
-                    <input type="text" class="form-control" id="payrollBankName" name="bank_name"
-                           value="<?php echo htmlspecialchars($empInfo['bank_name'], ENT_QUOTES, 'UTF-8'); ?>"
-                           placeholder="e.g. HDFC Bank">
-                </div>
-                <div class="payroll-field">
-                    <label for="payrollAccountNo">Bank Account No.</label>
-                    <input type="text" class="form-control" id="payrollAccountNo" name="bank_account_no"
-                           value="<?php echo htmlspecialchars($empInfo['bank_account_no'], ENT_QUOTES, 'UTF-8'); ?>"
-                           placeholder="Account Number">
-                </div>
-                <div class="payroll-field">
-                    <label for="payrollIfsc">IFSC Code</label>
-                    <input type="text" class="form-control" id="payrollIfsc" name="bank_ifsc"
-                           value="<?php echo htmlspecialchars($empInfo['bank_ifsc'], ENT_QUOTES, 'UTF-8'); ?>"
-                           placeholder="e.g. HDFC0001234">
-                </div>
-                <div class="payroll-field">
-                    <label for="payrollPan">PAN Number</label>
-                    <input type="text" class="form-control" id="payrollPan" name="pan_no"
-                           value="<?php echo htmlspecialchars($empInfo['pan_no'], ENT_QUOTES, 'UTF-8'); ?>"
-                           placeholder="e.g. ABCDE1234F">
+                <div class="payroll-form-grid">
+                    <div class="payroll-field">
+                        <label for="payrollFullName">Full Name</label>
+                        <input type="text" class="form-control" id="payrollFullName" name="full_name"
+                               value="<?php echo htmlspecialchars($empInfo['full_name'], ENT_QUOTES, 'UTF-8'); ?>"
+                               placeholder="e.g. Rajesh Kumar Sharma">
+                    </div>
+                    <div class="payroll-field is-highlight">
+                        <label for="payrollBasicSalary">Monthly Basic Salary (₹) *</label>
+                        <input type="number" step="0.01" min="0" class="form-control" id="payrollBasicSalary" name="monthly_basic_salary"
+                               value="<?php echo htmlspecialchars((string)$empInfo['monthly_basic_salary'], ENT_QUOTES, 'UTF-8'); ?>"
+                               placeholder="e.g. 35000" required>
+                    </div>
+                    <div class="payroll-field">
+                        <label for="payrollEmpCode">Employee ID / Code</label>
+                        <input type="text" class="form-control" id="payrollEmpCode" name="employee_code"
+                               value="<?php echo htmlspecialchars($empInfo['employee_code'], ENT_QUOTES, 'UTF-8'); ?>"
+                               placeholder="e.g. EMP-001">
+                    </div>
+                    <div class="payroll-field">
+                        <label for="payrollDesignation">Designation</label>
+                        <input type="text" class="form-control" id="payrollDesignation" name="designation"
+                               value="<?php echo htmlspecialchars($empInfo['designation'], ENT_QUOTES, 'UTF-8'); ?>"
+                               placeholder="e.g. Lead Consultant">
+                    </div>
+                    <div class="payroll-field">
+                        <label for="payrollDepartment">Department</label>
+                        <input type="text" class="form-control" id="payrollDepartment" name="department"
+                               value="<?php echo htmlspecialchars($empInfo['department'], ENT_QUOTES, 'UTF-8'); ?>"
+                               placeholder="e.g. Consulting / Audit">
+                    </div>
+                    <div class="payroll-field">
+                        <label for="payrollJoiningDate">Date of Joining</label>
+                        <input type="date" class="form-control" id="payrollJoiningDate" name="joining_date"
+                               value="<?php echo htmlspecialchars($empInfo['joining_date'], ENT_QUOTES, 'UTF-8'); ?>">
+                    </div>
+                    <div class="payroll-field">
+                        <label for="payrollPaymentMode">Payment Mode</label>
+                        <select class="form-control" id="payrollPaymentMode" name="payment_mode">
+                            <?php foreach (['Bank Transfer', 'Cheque', 'Cash', 'UPI'] as $pm): ?>
+                                <option value="<?php echo $pm; ?>" <?php echo ($empInfo['payment_mode'] === $pm) ? 'selected' : ''; ?>><?php echo $pm; ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
                 </div>
             </div>
+
+            <!-- 2. Contact Details -->
+            <div class="payroll-emp-group">
+                <div class="payroll-emp-group-hdr">
+                    <span><i class="fa fa-phone-square"></i> Contact Details</span>
+                </div>
+                <div class="payroll-form-grid">
+                    <div class="payroll-field">
+                        <label for="payrollMobileNo">Mobile</label>
+                        <input type="text" class="form-control" id="payrollMobileNo" name="mobile_no"
+                               value="<?php echo htmlspecialchars($empInfo['mobile_no'], ENT_QUOTES, 'UTF-8'); ?>"
+                               placeholder="e.g. +91 9876543210">
+                    </div>
+                    <div class="payroll-field">
+                        <label for="payrollAltContact">Alternate Contact</label>
+                        <input type="text" class="form-control" id="payrollAltContact" name="alternate_contact"
+                               value="<?php echo htmlspecialchars($empInfo['alternate_contact'], ENT_QUOTES, 'UTF-8'); ?>"
+                               placeholder="e.g. +91 9823012345">
+                    </div>
+                    <div class="payroll-field is-span-2">
+                        <label for="payrollEmailAddresses">Email Addresses</label>
+                        <input type="text" class="form-control" id="payrollEmailAddresses" name="email_addresses"
+                               value="<?php echo htmlspecialchars($empInfo['email_addresses'], ENT_QUOTES, 'UTF-8'); ?>"
+                               placeholder="e.g. work@aitf.co.in, personal@gmail.com">
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. Residence Addresses -->
+            <div class="payroll-emp-group">
+                <div class="payroll-emp-group-hdr">
+                    <span><i class="fa fa-map-marker"></i> Address Details</span>
+                </div>
+                <div class="payroll-address-split">
+                    <!-- Current Residence / Correspondence Address -->
+                    <div class="payroll-address-card" id="payrollCurrentAddressFields">
+                        <div class="payroll-address-card-hdr">
+                            <span class="payroll-address-card-title">Current Residence / Correspondence Address</span>
+                        </div>
+                        <div class="payroll-address-grid">
+                            <div class="payroll-field is-full">
+                                <label for="payrollCurrStreet">Street</label>
+                                <input type="text" class="form-control curr-addr-input" data-addr-key="street" id="payrollCurrStreet" name="current_street"
+                                       value="<?php echo htmlspecialchars($empInfo['current_street'], ENT_QUOTES, 'UTF-8'); ?>"
+                                       placeholder="House / Flat No., Building, Street / Locality">
+                            </div>
+                            <div class="payroll-field">
+                                <label for="payrollCurrCity">City</label>
+                                <input type="text" class="form-control curr-addr-input" data-addr-key="city" id="payrollCurrCity" name="current_city"
+                                       value="<?php echo htmlspecialchars($empInfo['current_city'], ENT_QUOTES, 'UTF-8'); ?>"
+                                       placeholder="e.g. Pune">
+                            </div>
+                            <div class="payroll-field">
+                                <label for="payrollCurrState">State</label>
+                                <input type="text" class="form-control curr-addr-input" data-addr-key="state" id="payrollCurrState" name="current_state"
+                                       value="<?php echo htmlspecialchars($empInfo['current_state'], ENT_QUOTES, 'UTF-8'); ?>"
+                                       placeholder="e.g. Maharashtra">
+                            </div>
+                            <div class="payroll-field">
+                                <label for="payrollCurrPincode">PIN Code</label>
+                                <input type="text" class="form-control curr-addr-input" data-addr-key="pincode" id="payrollCurrPincode" name="current_pincode"
+                                       value="<?php echo htmlspecialchars($empInfo['current_pincode'], ENT_QUOTES, 'UTF-8'); ?>"
+                                       placeholder="e.g. 411001">
+                            </div>
+                            <div class="payroll-field">
+                                <label for="payrollCurrCountry">Country</label>
+                                <input type="text" class="form-control curr-addr-input" data-addr-key="country" id="payrollCurrCountry" name="current_country"
+                                       value="<?php echo htmlspecialchars($empInfo['current_country'], ENT_QUOTES, 'UTF-8'); ?>"
+                                       placeholder="e.g. India">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Permanent Residence Address / Address as per Aadhaar / Passport -->
+                    <?php $sameAddrChecked = !empty($empInfo['same_as_current_address']); ?>
+                    <div class="payroll-address-card" id="payrollPermanentAddressFields">
+                        <div class="payroll-address-card-hdr">
+                            <span class="payroll-address-card-title">Permanent Residence Address / Address as per Aadhaar / Passport</span>
+                            <label class="payroll-same-addr-label" for="payrollSameAsCurrent">
+                                <input type="hidden" name="same_as_current_address" value="0">
+                                <input type="checkbox" id="payrollSameAsCurrent" name="same_as_current_address" value="1" <?php echo $sameAddrChecked ? 'checked' : ''; ?>>
+                                <span>Same as current Address</span>
+                            </label>
+                        </div>
+                        <div class="payroll-address-grid">
+                            <div class="payroll-field is-full">
+                                <label for="payrollPermStreet">Street</label>
+                                <input type="text" class="form-control perm-addr-input" data-addr-key="street" id="payrollPermStreet" name="permanent_street"
+                                       value="<?php echo htmlspecialchars($empInfo['permanent_street'], ENT_QUOTES, 'UTF-8'); ?>"
+                                       placeholder="House / Flat No., Building, Street / Locality" <?php echo $sameAddrChecked ? 'readonly' : ''; ?>>
+                            </div>
+                            <div class="payroll-field">
+                                <label for="payrollPermCity">City</label>
+                                <input type="text" class="form-control perm-addr-input" data-addr-key="city" id="payrollPermCity" name="permanent_city"
+                                       value="<?php echo htmlspecialchars($empInfo['permanent_city'], ENT_QUOTES, 'UTF-8'); ?>"
+                                       placeholder="e.g. Pune" <?php echo $sameAddrChecked ? 'readonly' : ''; ?>>
+                            </div>
+                            <div class="payroll-field">
+                                <label for="payrollPermState">State</label>
+                                <input type="text" class="form-control perm-addr-input" data-addr-key="state" id="payrollPermState" name="permanent_state"
+                                       value="<?php echo htmlspecialchars($empInfo['permanent_state'], ENT_QUOTES, 'UTF-8'); ?>"
+                                       placeholder="e.g. Maharashtra" <?php echo $sameAddrChecked ? 'readonly' : ''; ?>>
+                            </div>
+                            <div class="payroll-field">
+                                <label for="payrollPermPincode">PIN Code</label>
+                                <input type="text" class="form-control perm-addr-input" data-addr-key="pincode" id="payrollPermPincode" name="permanent_pincode"
+                                       value="<?php echo htmlspecialchars($empInfo['permanent_pincode'], ENT_QUOTES, 'UTF-8'); ?>"
+                                       placeholder="e.g. 411001" <?php echo $sameAddrChecked ? 'readonly' : ''; ?>>
+                            </div>
+                            <div class="payroll-field">
+                                <label for="payrollPermCountry">Country</label>
+                                <input type="text" class="form-control perm-addr-input" data-addr-key="country" id="payrollPermCountry" name="permanent_country"
+                                       value="<?php echo htmlspecialchars($empInfo['permanent_country'], ENT_QUOTES, 'UTF-8'); ?>"
+                                       placeholder="e.g. India" <?php echo $sameAddrChecked ? 'readonly' : ''; ?>>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4. Personal Information -->
+            <div class="payroll-emp-group">
+                <div class="payroll-emp-group-hdr">
+                    <span><i class="fa fa-user"></i> Personal Information</span>
+                </div>
+                <div class="payroll-form-grid">
+                    <div class="payroll-field">
+                        <label for="payrollDob">Date of Birth</label>
+                        <input type="date" class="form-control" id="payrollDob" name="date_of_birth"
+                               value="<?php echo htmlspecialchars($empInfo['date_of_birth'], ENT_QUOTES, 'UTF-8'); ?>">
+                    </div>
+                    <div class="payroll-field">
+                        <label for="payrollPan">PAN No</label>
+                        <input type="text" class="form-control" id="payrollPan" name="pan_no"
+                               value="<?php echo htmlspecialchars($empInfo['pan_no'], ENT_QUOTES, 'UTF-8'); ?>"
+                               placeholder="e.g. ABCDE1234F">
+                    </div>
+                    <div class="payroll-field">
+                        <label for="payrollUanPf">UAN / PF No.</label>
+                        <input type="text" class="form-control" id="payrollUanPf" name="uan_pf_no"
+                               value="<?php echo htmlspecialchars($empInfo['uan_pf_no'], ENT_QUOTES, 'UTF-8'); ?>"
+                               placeholder="e.g. 100123456789">
+                    </div>
+                    <div class="payroll-field">
+                        <label for="payrollBloodGroup">Blood Group</label>
+                        <select class="form-control" id="payrollBloodGroup" name="blood_group">
+                            <option value="">Select Blood Group</option>
+                            <?php
+                            $bloodGroups = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+                            $currBg = $empInfo['blood_group'];
+                            if ($currBg !== '' && !in_array($currBg, $bloodGroups, true)) {
+                                $bloodGroups[] = $currBg;
+                            }
+                            foreach ($bloodGroups as $bg): ?>
+                                <option value="<?php echo htmlspecialchars($bg, ENT_QUOTES, 'UTF-8'); ?>" <?php echo ($currBg === $bg) ? 'selected' : ''; ?>><?php echo htmlspecialchars($bg, ENT_QUOTES, 'UTF-8'); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="payroll-field is-span-2">
+                        <label for="payrollEmergencyContact">Emergency Contact Number, Name and Relationship</label>
+                        <input type="text" class="form-control" id="payrollEmergencyContact" name="emergency_contact"
+                               value="<?php echo htmlspecialchars($empInfo['emergency_contact'], ENT_QUOTES, 'UTF-8'); ?>"
+                               placeholder="e.g. 9876543210 - Sunita Sharma (Mother)">
+                    </div>
+                    <div class="payroll-field is-span-2">
+                        <label for="payrollMedicalConditions">Any medical conditions that may require workplace support</label>
+                        <input type="text" class="form-control" id="payrollMedicalConditions" name="medical_conditions"
+                               value="<?php echo htmlspecialchars($empInfo['medical_conditions'], ENT_QUOTES, 'UTF-8'); ?>"
+                               placeholder="Specify any medical conditions or 'None'">
+                    </div>
+                </div>
+            </div>
+
+            <!-- 5. Bank Details -->
+            <div class="payroll-emp-group">
+                <div class="payroll-emp-group-hdr">
+                    <span><i class="fa fa-university"></i> Bank Details</span>
+                </div>
+                <div class="payroll-form-grid">
+                    <div class="payroll-field">
+                        <label for="payrollAccountHolder">Account Holder Name</label>
+                        <input type="text" class="form-control" id="payrollAccountHolder" name="bank_account_holder"
+                               value="<?php echo htmlspecialchars($empInfo['bank_account_holder'], ENT_QUOTES, 'UTF-8'); ?>"
+                               placeholder="Name as per bank passbook">
+                    </div>
+                    <div class="payroll-field">
+                        <label for="payrollBankName">Bank Name and Branch</label>
+                        <input type="text" class="form-control" id="payrollBankName" name="bank_name"
+                               value="<?php echo htmlspecialchars($empInfo['bank_name'], ENT_QUOTES, 'UTF-8'); ?>"
+                               placeholder="e.g. HDFC Bank, MG Road Branch">
+                    </div>
+                    <div class="payroll-field">
+                        <label for="payrollAccountNo">Account No</label>
+                        <input type="text" class="form-control" id="payrollAccountNo" name="bank_account_no"
+                               value="<?php echo htmlspecialchars($empInfo['bank_account_no'], ENT_QUOTES, 'UTF-8'); ?>"
+                               placeholder="Account Number">
+                    </div>
+                    <div class="payroll-field">
+                        <label for="payrollIfsc">IFSC Code</label>
+                        <input type="text" class="form-control" id="payrollIfsc" name="bank_ifsc"
+                               value="<?php echo htmlspecialchars($empInfo['bank_ifsc'], ENT_QUOTES, 'UTF-8'); ?>"
+                               placeholder="e.g. HDFC0001234">
+                    </div>
+                    <div class="payroll-field">
+                        <label for="payrollAccountType">Account Type</label>
+                        <select class="form-control" id="payrollAccountType" name="bank_account_type">
+                            <option value="">Select Account Type</option>
+                            <?php
+                            $accTypes = ['Savings', 'Current', 'Salary', 'NRE / NRO'];
+                            $currAccType = $empInfo['bank_account_type'];
+                            if ($currAccType !== '' && !in_array($currAccType, $accTypes, true)) {
+                                $accTypes[] = $currAccType;
+                            }
+                            foreach ($accTypes as $at): ?>
+                                <option value="<?php echo htmlspecialchars($at, ENT_QUOTES, 'UTF-8'); ?>" <?php echo ($currAccType === $at) ? 'selected' : ''; ?>><?php echo htmlspecialchars($at, ENT_QUOTES, 'UTF-8'); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
             <div class="payroll-actions-bar" style="justify-content: space-between;">
                 <span class="payroll-autosave-hint"><i class="fa fa-bolt text-primary"></i> Auto-saves automatically as you type or change any field</span>
                 <span id="payrollInfoSaveStatus" class="payroll-autosave-hint"></span>
             </div>
         </form>
+
+        <!-- 6. Document Attachments -->
+        <div class="payroll-docs-section" id="payrollEmpDocsSection">
+            <div class="payroll-docs-hdr">
+                <h4>
+                    <i class="fa fa-paperclip text-primary"></i>
+                    <span>Document Attachments</span>
+                    <span class="payroll-doc-type-badge" id="payrollDocsCountBadge"><?php echo count($empDocuments); ?></span>
+                </h4>
+                <button type="button" class="btn btn-xs btn-primary" id="btnAddEmpDocAttachment" style="font-weight: 600; padding: 5px 12px; border-radius: 6px;">
+                    <i class="fa fa-plus"></i> Add Document Attachment
+                </button>
+            </div>
+            <div class="payroll-docs-body">
+                <div id="payrollDocPendingList" class="payroll-doc-pending-list" style="display: none;"></div>
+                <div id="payrollDocSavedList"></div>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -538,7 +935,8 @@ $empInfo = $payrollInitialData['employee_info'];
         targetUserId: <?php echo (int)$payrollTargetUid; ?>,
         year: <?php echo (int)$payrollInitYear; ?>,
         month: <?php echo (int)$payrollInitMonth; ?>,
-        data: <?php echo json_encode($payrollInitialData, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?>
+        data: <?php echo json_encode($payrollInitialData, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?>,
+        documents: <?php echo json_encode($empDocuments, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?>
     };
 
     function escHtml(v) {
@@ -701,7 +1099,7 @@ $empInfo = $payrollInitialData['employee_info'];
             '<div class="payroll-kpi-box is-penalty">' +
                 '<div class="payroll-kpi-lbl">Late Mark Penalty</div>' +
                 '<div class="payroll-kpi-val">- ' + fmtMoney(s.total_late_penalty) + '</div>' +
-                '<div class="payroll-kpi-sub">9:45-10:30 Lates: ' + escHtml(s.grace_late_count) + '/4' + (s.grace_threshold_exceeded ? ' (5+ Triggered!)' : ' (Grace OK)') + '</div>' +
+                '<div class="payroll-kpi-sub">9:45-10:30 Lates: ' + escHtml(s.grace_late_count) + '/4' + (s.grace_threshold_exceeded ? ' (5+ Triggered!)' : '') + '</div>' +
             '</div>' +
             '<div class="payroll-kpi-box is-net">' +
                 '<div class="payroll-kpi-lbl">Net Payable Salary</div>' +
@@ -791,9 +1189,89 @@ $empInfo = $payrollInitialData['employee_info'];
         });
     }
 
+    function fmtFileSize(bytes) {
+        var b = parseInt(bytes || 0, 10);
+        if (isNaN(b) || b <= 0) return '0 B';
+        if (b < 1024) return b + ' B';
+        if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
+        return (b / (1024 * 1024)).toFixed(2) + ' MB';
+    }
+
+    function renderEmployeeDocuments(docs) {
+        payrollState.documents = Array.isArray(docs) ? docs : [];
+        var list = payrollState.documents;
+        $('#payrollDocsCountBadge').text(list.length);
+        var $wrap = $('#payrollDocSavedList').empty();
+
+        if (!list.length) {
+            $wrap.html('<div class="payroll-docs-empty"><i class="fa fa-folder-open-o"></i> No documents attached yet. Click <strong>+ Add Document Attachment</strong> above to attach Aadhaar Card, PAN Card, Bank Account, Basic Document, or Other documents.</div>');
+            return;
+        }
+
+        var html = '<div class="table-responsive"><table class="table table-bordered table-hover payroll-comp-table" style="margin:0;">' +
+            '<thead><tr>' +
+                '<th style="width:45px; text-align:center;">#</th>' +
+                '<th style="width:24%;">Document Type</th>' +
+                '<th>Attached File</th>' +
+                '<th style="width:110px;">Size</th>' +
+                '<th style="width:155px;">Uploaded On</th>' +
+                '<th style="width:130px; text-align:center;">Action</th>' +
+            '</tr></thead><tbody>';
+
+        list.forEach(function (doc, idx) {
+            var isOther = doc.document_type === 'other';
+            var badgeLabel = isOther ? ('Other: ' + doc.document_label) : doc.document_label;
+            var viewUrl = 'payroll_action.php?action=view_document&target_user_id=' + encodeURIComponent(payrollState.targetUserId) + '&document_id=' + encodeURIComponent(doc.id);
+            var dlUrl = viewUrl + '&download=1';
+            html += '<tr>' +
+                '<td class="text-center">' + (idx + 1) + '</td>' +
+                '<td><span class="payroll-doc-type-badge ' + (isOther ? 'is-other' : '') + '"><i class="fa fa-file-text-o"></i> ' + escHtml(badgeLabel) + '</span></td>' +
+                '<td><a href="' + viewUrl + '" target="_blank" style="font-weight:600; color:#1d4ed8;">' + escHtml(doc.original_name) + '</a></td>' +
+                '<td style="color:#64748b; font-size:12px;">' + escHtml(fmtFileSize(doc.file_size)) + '</td>' +
+                '<td style="color:#64748b; font-size:12px;">' + escHtml(doc.uploaded_at || '') + '</td>' +
+                '<td class="text-center" style="white-space:nowrap;">' +
+                    '<a href="' + viewUrl + '" target="_blank" class="btn btn-xs btn-default" title="View Document"><i class="fa fa-eye"></i></a> ' +
+                    '<a href="' + dlUrl + '" class="btn btn-xs btn-info" title="Download Document"><i class="fa fa-download"></i></a> ' +
+                    '<button type="button" class="btn btn-xs btn-danger btn-delete-emp-doc" data-doc-id="' + escHtml(doc.id) + '" title="Delete Document"><i class="fa fa-trash"></i></button>' +
+                '</td>' +
+            '</tr>';
+        });
+
+        html += '</tbody></table></div>';
+        $wrap.html(html);
+    }
+
+    function createPendingDocRowHtml() {
+        return '<div class="payroll-doc-pending-row">' +
+            '<div class="payroll-field">' +
+                '<label>Document Type *</label>' +
+                '<select class="form-control emp-doc-type-select">' +
+                    '<option value="aadhaar_card">Aadhaar Card</option>' +
+                    '<option value="pan_card">PAN Card</option>' +
+                    '<option value="bank_account">Bank Account</option>' +
+                    '<option value="basic_document">Basic Document</option>' +
+                    '<option value="other">Other</option>' +
+                '</select>' +
+            '</div>' +
+            '<div class="payroll-field emp-doc-custom-wrap" style="display:none;">' +
+                '<label>Document Name *</label>' +
+                '<input type="text" class="form-control emp-doc-custom-name" placeholder="Enter document name...">' +
+            '</div>' +
+            '<div class="payroll-field emp-doc-file-wrap">' +
+                '<label>Choose File *</label>' +
+                '<input type="file" class="form-control emp-doc-file-input" accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx,.txt" style="padding:5px 8px;">' +
+            '</div>' +
+            '<div style="display:flex; gap:6px; align-items:center;">' +
+                '<button type="button" class="btn btn-sm btn-success btn-upload-emp-doc" style="height:36px; font-weight:600; border-radius:7px;"><i class="fa fa-upload"></i> Upload</button>' +
+                '<button type="button" class="btn btn-sm btn-default btn-remove-pending-doc" title="Cancel" style="height:36px; border-radius:7px;"><i class="fa fa-times"></i></button>' +
+            '</div>' +
+        '</div>';
+    }
+
     $(document).ready(function () {
         renderComponents(payrollState.data.components);
         renderSalarySection(payrollState.data);
+        renderEmployeeDocuments(payrollState.documents);
 
         $('#btnAddIncentiveRow').on('click', function () {
             $('#payrollIncentivesBody').append(createComponentRowHtml('incentive', { title: '', multi_factor: 1, amount: 0 }));
@@ -934,20 +1412,156 @@ $empInfo = $payrollInitialData['employee_info'];
             loadPayrollMonth(y, m);
         });
 
+        function syncPermanentAddressFromCurrent() {
+            var isSame = $('#payrollSameAsCurrent').is(':checked');
+            $('#payrollPermanentAddressFields .perm-addr-input').each(function () {
+                var key = $(this).attr('data-addr-key');
+                if (isSame) {
+                    var currVal = $('#payrollCurrentAddressFields .curr-addr-input[data-addr-key="' + key + '"]').val() || '';
+                    $(this).val(currVal).prop('readonly', true);
+                } else {
+                    $(this).prop('readonly', false);
+                }
+            });
+        }
+
+        $('#payrollSameAsCurrent').on('change', function () {
+            syncPermanentAddressFromCurrent();
+        });
+
+        $('#payrollCurrentAddressFields').on('input', '.curr-addr-input', function () {
+            if ($('#payrollSameAsCurrent').is(':checked')) {
+                var key = $(this).attr('data-addr-key');
+                $('#payrollPermanentAddressFields .perm-addr-input[data-addr-key="' + key + '"]').val($(this).val());
+            }
+        });
+
         $('#payrollEmployeeInfoForm').on('submit', function (e) {
             e.preventDefault();
             clearTimeout(empInfoTimer);
             saveEmployeeInfoAuto();
         });
 
-        $('#payrollEmployeeInfoForm').on('input', 'input', function () {
+        $('#payrollEmployeeInfoForm').on('input', 'input, textarea', function () {
             clearTimeout(empInfoTimer);
             empInfoTimer = setTimeout(saveEmployeeInfoAuto, 600);
         });
 
-        $('#payrollEmployeeInfoForm').on('change', 'input, select', function () {
+        $('#payrollEmployeeInfoForm').on('change', 'input, select, textarea', function () {
             clearTimeout(empInfoTimer);
             saveEmployeeInfoAuto();
+        });
+
+        $('#btnAddEmpDocAttachment').on('click', function () {
+            var $list = $('#payrollDocPendingList');
+            $list.show().append(createPendingDocRowHtml());
+        });
+
+        $(document).on('change', '.emp-doc-type-select', function () {
+            var $row = $(this).closest('.payroll-doc-pending-row');
+            var val = $(this).val();
+            if (val === 'other') {
+                $row.find('.emp-doc-custom-wrap').show();
+                $row.find('.emp-doc-custom-name').focus();
+            } else {
+                $row.find('.emp-doc-custom-wrap').hide();
+                $row.find('.emp-doc-custom-name').val('');
+            }
+        });
+
+        $(document).on('click', '.btn-remove-pending-doc', function () {
+            $(this).closest('.payroll-doc-pending-row').remove();
+            if ($('#payrollDocPendingList .payroll-doc-pending-row').length === 0) {
+                $('#payrollDocPendingList').hide();
+            }
+        });
+
+        $(document).on('click', '.btn-upload-emp-doc', function () {
+            var $btn = $(this);
+            var $row = $btn.closest('.payroll-doc-pending-row');
+            var docType = $row.find('.emp-doc-type-select').val();
+            var customName = $.trim($row.find('.emp-doc-custom-name').val() || '');
+            var fileInput = $row.find('.emp-doc-file-input')[0];
+
+            if (docType === 'other' && customName === '') {
+                showFloatingToast('Please enter the document name for Other.', 'err');
+                $row.find('.emp-doc-custom-name').focus();
+                return;
+            }
+            if (!fileInput || !fileInput.files || !fileInput.files.length) {
+                showFloatingToast('Please select a file to attach.', 'err');
+                return;
+            }
+
+            var fd = new FormData();
+            fd.append('action', 'upload_document');
+            fd.append('target_user_id', payrollState.targetUserId);
+            fd.append('document_type', docType);
+            fd.append('custom_name', customName);
+            fd.append('document_file', fileInput.files[0]);
+
+            $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Uploading...');
+            showFloatingToast('Uploading document...', 'saving');
+
+            $.ajax({
+                url: 'payroll_action.php',
+                type: 'POST',
+                dataType: 'json',
+                data: fd,
+                processData: false,
+                contentType: false,
+                success: function (res) {
+                    if (res && res.success) {
+                        $row.remove();
+                        if ($('#payrollDocPendingList .payroll-doc-pending-row').length === 0) {
+                            $('#payrollDocPendingList').hide();
+                        }
+                        renderEmployeeDocuments(res.documents || []);
+                        showFloatingToast('Document attached successfully', 'ok');
+                    } else {
+                        $btn.prop('disabled', false).html('<i class="fa fa-upload"></i> Upload');
+                        showFloatingToast((res && res.error) || 'Failed to upload document.', 'err');
+                    }
+                },
+                error: function (xhr) {
+                    $btn.prop('disabled', false).html('<i class="fa fa-upload"></i> Upload');
+                    var msg = (xhr.responseJSON && xhr.responseJSON.error) || 'Error uploading document.';
+                    showFloatingToast(msg, 'err');
+                }
+            });
+        });
+
+        $(document).on('click', '.btn-delete-emp-doc', function () {
+            var $btn = $(this);
+            var docId = $btn.attr('data-doc-id');
+            if (!docId || !confirm('Remove this attached document?')) return;
+
+            $btn.prop('disabled', true);
+            showFloatingToast('Deleting document...', 'saving');
+            $.ajax({
+                url: 'payroll_action.php',
+                type: 'POST',
+                dataType: 'json',
+                data: {
+                    action: 'delete_document',
+                    target_user_id: payrollState.targetUserId,
+                    document_id: docId
+                },
+                success: function (res) {
+                    if (res && res.success) {
+                        renderEmployeeDocuments(res.documents || []);
+                        showFloatingToast('Document removed', 'ok');
+                    } else {
+                        $btn.prop('disabled', false);
+                        showFloatingToast((res && res.error) || 'Failed to delete document.', 'err');
+                    }
+                },
+                error: function (xhr) {
+                    $btn.prop('disabled', false);
+                    var msg = (xhr.responseJSON && xhr.responseJSON.error) || 'Error deleting document.';
+                    showFloatingToast(msg, 'err');
+                }
+            });
         });
 
         $(document).on('click', '.btn-resolve-incomplete', function () {

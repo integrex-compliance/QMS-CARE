@@ -105,6 +105,91 @@ try {
         exit();
     }
 
+    if ($action === 'list_documents') {
+        $docs = payroll_get_documents($db, $targetUserId);
+        echo json_encode(['success' => true, 'documents' => $docs]);
+        exit();
+    }
+
+    if ($action === 'upload_document') {
+        $docType = (string)($_POST['document_type'] ?? '');
+        $customName = (string)($_POST['custom_name'] ?? '');
+        $file = $_FILES['document_file'] ?? [];
+        $doc = payroll_upload_employee_document($db, $targetUserId, $docType, $customName, $file, $actorId, __DIR__);
+        $docs = payroll_get_documents($db, $targetUserId);
+        echo json_encode([
+            'success' => true,
+            'message' => 'Document attached successfully.',
+            'document' => $doc,
+            'documents' => $docs,
+        ]);
+        exit();
+    }
+
+    if ($action === 'delete_document') {
+        $docId = (int)($_POST['document_id'] ?? 0);
+        if ($docId <= 0) {
+            throw new InvalidArgumentException('Invalid document ID.');
+        }
+        $deleted = payroll_delete_document($db, $targetUserId, $docId, __DIR__);
+        if (!$deleted) {
+            http_response_code(404);
+            echo json_encode(['success' => false, 'error' => 'Document not found.']);
+            exit();
+        }
+        $docs = payroll_get_documents($db, $targetUserId);
+        echo json_encode(['success' => true, 'message' => 'Document deleted.', 'documents' => $docs]);
+        exit();
+    }
+
+    if ($action === 'view_document') {
+        $docId = (int)($_GET['document_id'] ?? 0);
+        $forceDownload = !empty($_GET['download']);
+        if ($docId <= 0) {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'error' => 'Invalid document ID.']);
+            exit();
+        }
+        $doc = payroll_get_document_by_id($db, $targetUserId, $docId);
+        if (!$doc) {
+            http_response_code(404);
+            echo json_encode(['success' => false, 'error' => 'Document not found.']);
+            exit();
+        }
+        $relPath = (string)($doc['file_path'] ?? '');
+        $expectedPrefix = 'uploads/employee_docs/' . $targetUserId . '/';
+        $absPath = __DIR__ . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relPath);
+        if (strpos($relPath, $expectedPrefix) !== 0 || strpos($relPath, '..') !== false || !is_file($absPath)) {
+            http_response_code(404);
+            echo json_encode(['success' => false, 'error' => 'Document file not found on server.']);
+            exit();
+        }
+
+        $ext = strtolower((string)($doc['file_ext'] ?? ''));
+        $inlineMimes = [
+            'pdf' => 'application/pdf',
+            'jpg' => 'image/jpeg',
+            'jpeg' => 'image/jpeg',
+            'png' => 'image/png',
+            'webp' => 'image/webp',
+            'txt' => 'text/plain; charset=utf-8',
+        ];
+        $contentType = (!$forceDownload && isset($inlineMimes[$ext])) ? $inlineMimes[$ext] : 'application/octet-stream';
+        $disposition = (!$forceDownload && isset($inlineMimes[$ext])) ? 'inline' : 'attachment';
+        $safeOrig = str_replace(['"', "\r", "\n"], '', basename((string)$doc['original_name']));
+        if ($safeOrig === '') {
+            $safeOrig = 'document.' . ($ext ?: 'bin');
+        }
+
+        header_remove('Content-Type');
+        header('Content-Type: ' . $contentType);
+        header('X-Content-Type-Options: nosniff');
+        header('Content-Disposition: ' . $disposition . '; filename="' . $safeOrig . '"');
+        header('Content-Length: ' . (string)filesize($absPath));
+        readfile($absPath);
+        exit();
+    }
+
     http_response_code(400);
     echo json_encode(['success' => false, 'error' => 'Invalid action.']);
 } catch (InvalidArgumentException $e) {
